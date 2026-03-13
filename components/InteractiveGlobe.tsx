@@ -1,19 +1,21 @@
 'use client';
 
+import CountryCard from '@/components/CountryCard';
+import { CountryData, fetchCountries } from '@/lib/data';
 import dynamic from 'next/dynamic';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import CountryCard from './CountryCard';
 
 const Globe = dynamic(() => import('react-globe.gl'), {
   ssr: false,
 });
 
+// The GeoJSON feature id field holds the ISO3 code (e.g. "AFG", "USA").
+// Only `name` lives in properties — ISO codes are NOT in properties for this dataset.
 type GeoFeature = {
+  id?: string; // ISO3 code — used for matching against CountryData.code
   type: string;
   properties: {
     name?: string;
-    ISO_A2?: string;
-    ISO_A3?: string;
   };
   geometry: {
     type: string;
@@ -30,11 +32,13 @@ export default function InteractiveGlobe() {
   const globeRef = useRef<any>(null);
   const [countries, setCountries] = useState<GeoFeature[]>([]);
   const [hoveredCountry, setHoveredCountry] = useState<string | null>(null);
-  const [selectedCountry, setSelectedCountry] = useState<string | null>(null);
+  const [selectedCountryCode, setSelectedCountryCode] = useState<string | null>(null);
   const [globeSize, setGlobeSize] = useState(700);
+  const [countryData, setCountryData] = useState<CountryData[]>([]);
 
+  // Load country polygons from local GeoJSON file.
   useEffect(() => {
-    const loadCountries = async () => {
+    const loadGeoJson = async () => {
       try {
         const res = await fetch('/data/countries.geojson');
         const data: GeoJsonData = await res.json();
@@ -43,24 +47,30 @@ export default function InteractiveGlobe() {
         console.error('Failed to load countries.geojson:', error);
       }
     };
-
-    loadCountries();
+    loadGeoJson();
   }, []);
 
+  // Fetch rich country metadata (name, capital, flag, region, etc.) from the REST Countries API.
+  useEffect(() => {
+    fetchCountries()
+      .then(setCountryData)
+      .catch((err) => console.error('Failed to fetch country data:', err));
+  }, []);
+
+  // Keep the globe canvas sized to 90% of viewport width / 80% of height, max 700px.
   useEffect(() => {
     const updateSize = () => {
       const size = Math.min(window.innerWidth * 0.9, window.innerHeight * 0.8, 700);
       setGlobeSize(size);
     };
-
     updateSize();
     window.addEventListener('resize', updateSize);
     return () => window.removeEventListener('resize', updateSize);
   }, []);
 
   // Runs once when the globe is fully initialized.
-  // This is the correct place for controls setup because with dynamic imports
-  // globeRef.current is still null when useEffect([]) fires on mount.
+  // With dynamic imports, globeRef.current is null during the first useEffect([]),
+  // so controls must be configured here via the onGlobeReady callback.
   const handleGlobeReady = () => {
     if (!globeRef.current) return;
     globeRef.current.pointOfView({ altitude: 2.2 }, 0);
@@ -68,6 +78,16 @@ export default function InteractiveGlobe() {
     controls.autoRotate = true;
     controls.autoRotateSpeed = 0.4;
   };
+
+  const resumeRotation = () => {
+    setSelectedCountryCode(null);
+    if (globeRef.current) {
+      globeRef.current.controls().autoRotate = true;
+    }
+  };
+
+  // Look up the full country data for the selected ISO3 code to pass to the card.
+  const selectedCountryData = countryData.find((c) => c.code === selectedCountryCode) ?? null;
 
   const polygonsData = useMemo(() => countries, [countries]);
 
@@ -80,16 +100,16 @@ export default function InteractiveGlobe() {
         globeImageUrl="/assets/earth.jpg"
         backgroundColor="rgba(0,0,0,0)"
         polygonsData={polygonsData}
+        // Raise the selected country above the surface for a pop-out effect.
         polygonAltitude={(d: object) => {
           const country = d as GeoFeature;
-          return country.properties?.name === selectedCountry ? 0.03 : 0.01;
+          return country.id === selectedCountryCode ? 0.03 : 0.01;
         }}
+        // Blue = selected, green = hovered, translucent white = default.
         polygonCapColor={(d: object) => {
           const country = d as GeoFeature;
-          const name = country.properties?.name;
-
-          if (name === selectedCountry) return 'rgba(59, 130, 246, 0.85)';
-          if (name === hoveredCountry) return 'rgba(34, 197, 94, 0.75)';
+          if (country.id === selectedCountryCode) return 'rgba(59, 130, 246, 0.85)';
+          if (country.properties?.name === hoveredCountry) return 'rgba(34, 197, 94, 0.75)';
           return 'rgba(255, 255, 255, 0.08)';
         }}
         polygonSideColor={() => 'rgba(255, 255, 255, 0.05)'}
@@ -105,41 +125,20 @@ export default function InteractiveGlobe() {
         }}
         onPolygonClick={(d: object) => {
           const country = d as GeoFeature;
-          setSelectedCountry(country.properties?.name || null);
+          // feature.id holds the ISO3 code (e.g. "USA"), which matches CountryData.code.
+          setSelectedCountryCode(country.id ?? null);
           if (globeRef.current) {
             globeRef.current.controls().autoRotate = false;
           }
         }}
-        // Clicking empty space on the globe resumes rotation and deselects the country.
-        onGlobeClick={() => {
-          setSelectedCountry(null);
-          if (globeRef.current) {
-            globeRef.current.controls().autoRotate = true;
-          }
-        }}
+        // Clicking empty space on the globe deselects and resumes rotation.
+        onGlobeClick={resumeRotation}
       />
 
-      {/* Country card — slides in when a country is selected */}
-      {selectedCountry && (
-        <div className="absolute bottom-6 left-1/2 -translate-x-1/2 bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl px-6 py-4 text-white shadow-xl flex items-center gap-4 min-w-[220px]">
-            <div className="flex-1">
-            <p className="text-xs uppercase tracking-widest text-white/50 mb-1">Selected Country</p>
-            <p className="text-xl font-semibold">{selectedCountry}</p>
-            </div>
-            <button
-            onClick={() => {
-                setSelectedCountry(null);
-                if (globeRef.current) {
-                globeRef.current.controls().autoRotate = true;
-                }
-            }}
-            className="text-white/50 hover:text-white text-2xl leading-none transition-colors"
-            aria-label="Close"
-            >
-            ×
-            </button>
-        </div>
-        )}
+      {/* CountryCard appears when a country is selected and its data has loaded. */}
+      {selectedCountryData && (
+        <CountryCard country={selectedCountryData} onClose={resumeRotation} />
+      )}
     </div>
   );
 }

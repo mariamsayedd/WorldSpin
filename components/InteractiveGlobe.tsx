@@ -19,21 +19,21 @@ type GeoFeature = {
   };
   geometry: {
     type: string;
-    coordinates: unknown;
+    coordinates: unknown; //safe version of any (TypeScript forces you to verify the type first, any turns off TS)
   };
 };
 
 type GeoJsonData = {
   type: string;
-  features: GeoFeature[];
+  features: GeoFeature[]; //array of all country polygons
 };
 
 export default function InteractiveGlobe() {
-  const globeRef = useRef<any>(null);
-  const [countries, setCountries] = useState<GeoFeature[]>([]);
+  const globeRef = useRef<any>(null); //reference of globe component instance
+  const [countries, setCountries] = useState<GeoFeature[]>([]); //stores country polygons from GeoJSON file
   const [hoveredCountry, setHoveredCountry] = useState<string | null>(null);
-  const [selectedCountryCode, setSelectedCountryCode] = useState<string | null>(null);
-  const [globeSize, setGlobeSize] = useState(700);
+  const [selectedCountryCode, setSelectedCountryCode] = useState<string | null>(null); //ISO3 code of selected country, used to look up full country data and highlight on globe
+  const [globeSize, setGlobeSize] = useState(700); //change when window resizes for responsive globe
   const [countryData, setCountryData] = useState<CountryData[]>([]);
 
   // Load country polygons from local GeoJSON file.
@@ -137,8 +137,49 @@ export default function InteractiveGlobe() {
 
       {/* CountryCard appears when a country is selected and its data has loaded. */}
       {selectedCountryData && (
-        <CountryCard country={selectedCountryData} onClose={resumeRotation} />
+        <CountryCard
+          country={selectedCountryData}
+          onClose={resumeRotation}
+          onMarkVisited={() => {}}
+          isVisited={false}
+        />
       )}
     </div>
   );
 }
+/*
+Flow:
+GeoJSON file → draw countries on globe
+REST Countries API → fetch country info
+User clicks a country → get ISO3 code
+ISO3 code → find matching country info
+Show CountryCard
+fetchCountries: helper function that calls REST Countries API and return clean country obects
+
+React hooks
+	•	useState → store changing values
+	•	useEffect → run side effects like fetching data
+	•	useRef → keep a reference to the globe instance
+	•	useMemo → memoize data to avoid unnecessary work (reuse until change happens)
+
+  pdateSize()
+
+It calculates the globe size as the smallest of:
+	•	90% of viewport width
+	•	80% of viewport height
+	•	700 max
+
+So the globe:
+	•	doesn’t overflow on small screens
+	•	doesn’t become too large on big screens
+
+Event listener
+
+Whenever the browser window resizes, this recalculates the size.
+
+Cleanup
+
+When the component unmounts, the resize listener is removed.
+
+That’s good React practice.
+ */

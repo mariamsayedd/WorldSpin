@@ -4,8 +4,13 @@ import { useEffect, useState } from 'react';
 
 const STORAGE_KEY = 'worldspin-visited';
 
+export interface VisitedCountry {
+  code: string;
+  visitedAt: Date;
+}
+
 export function useVisitedCountries() {
-  const [visited, setVisited] = useState<string[]>([]);
+  const [visitedCountries, setVisitedCountries] = useState<VisitedCountry[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
 
   useEffect(() => {
@@ -14,44 +19,77 @@ export function useVisitedCountries() {
       if (saved) {
         try {
           const parsed: unknown = JSON.parse(saved);
+
           if (Array.isArray(parsed)) {
-            setVisited(parsed.filter((code): code is string => typeof code === 'string'));
+            const withDates = parsed
+              .filter(
+                (item): item is { code: string; visitedAt: string } =>
+                  typeof item === 'object' &&
+                  item !== null &&
+                  'code' in item &&
+                  'visitedAt' in item &&
+                  typeof (item as { code?: unknown }).code === 'string' &&
+                  typeof (item as { visitedAt?: unknown }).visitedAt === 'string'
+              )
+              .map((item) => ({
+                code: item.code,
+                visitedAt: new Date(item.visitedAt),
+              }));
+
+            setVisitedCountries(withDates);
           }
         } catch (error) {
           console.error('Failed to load visited countries:', error);
         }
       }
     }
+
     setIsLoaded(true);
   }, []);
 
   useEffect(() => {
     if (isLoaded && typeof window !== 'undefined') {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(visited));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(visitedCountries));
     }
-  }, [visited, isLoaded]);
+  }, [visitedCountries, isLoaded]);
 
   const markAsVisited = (countryCode: string) => {
-    setVisited((prev) => (prev.includes(countryCode) ? prev : [...prev, countryCode]));
+    setVisitedCountries((prev) => {
+      if (prev.some((c) => c.code === countryCode)) return prev;
+
+      return [
+        ...prev,
+        {
+          code: countryCode,
+          visitedAt: new Date(),
+        },
+      ];
+    });
   };
 
-  const isVisited = (countryCode: string): boolean => visited.includes(countryCode);
+  const isVisited = (countryCode: string): boolean => {
+    return visitedCountries.some((c) => c.code === countryCode);
+  };
 
   const unmarkVisited = (countryCode: string) => {
-    setVisited((prev) => prev.filter((code) => code !== countryCode));
+    setVisitedCountries((prev) => prev.filter((c) => c.code !== countryCode));
   };
 
   const clearAll = () => {
     if (typeof window === 'undefined') return;
+
     if (window.confirm('Are you sure you want to reset all progress?')) {
-      setVisited([]);
+      setVisitedCountries([]);
       localStorage.removeItem(STORAGE_KEY);
     }
   };
 
+  const visited = visitedCountries.map((c) => c.code);
+
   return {
     visited,
-    visitedCount: visited.length,
+    visitedCountries,
+    visitedCount: visitedCountries.length,
     markAsVisited,
     isVisited,
     unmarkVisited,

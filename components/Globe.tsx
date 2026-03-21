@@ -18,6 +18,13 @@ interface GlobeProps {
   onSelectCountry: (country: CountryData | null) => void;
 }
 
+interface VisitedMarker {
+  id: string;
+  countryName: string;
+  lat: number;
+  lng: number;
+}
+
 /**
  * Pure presentation component for 3D globe visualization
  * Receives all data as props, no data fetching
@@ -31,6 +38,7 @@ export default function Globe({
   const globeRef = useRef<any>(null);
   const [hoveredCountry, setHoveredCountry] = useState<string | null>(null);
   const [selectedCountryCode, setSelectedCountryCode] = useState<string | null>(null);
+  const visitedSet = useMemo(() => new Set(visitedCountries), [visitedCountries]);
 
   // Use custom hooks for concerns
   const globeSize = useGlobeSize({ maxWidth: 0.9, maxHeight: 0.8, maxSize: 700 });
@@ -52,6 +60,25 @@ export default function Globe({
 
   // Memoize polygon data
   const polygonsData = useMemo(() => geoFeatures, [geoFeatures]);
+
+  const visitedMarkers = useMemo<VisitedMarker[]>(() => {
+    return visitedCountries
+      .map((code) => countries.find((country) => country.code === code))
+      .filter((country): country is CountryData => Boolean(country))
+      .filter(
+        (country) =>
+          Array.isArray(country.latlng) &&
+          country.latlng.length >= 2 &&
+          Number.isFinite(country.latlng[0]) &&
+          Number.isFinite(country.latlng[1])
+      )
+      .map((country) => ({
+        id: country.code,
+        countryName: country.name,
+        lat: country.latlng[0],
+        lng: country.latlng[1],
+      }));
+  }, [countries, visitedCountries]);
 
   // Handle country selection
   const handleCountryClick = (d: object) => {
@@ -79,7 +106,7 @@ export default function Globe({
   const getPolygonAltitude = (d: object) => {
     const country = d as GeoFeature;
     if (country.id === selectedCountryCode) return 0.03;
-    if (country.id && visitedCountries.includes(country.id)) return 0.018;
+    if (country.id && visitedSet.has(country.id)) return 0.014;
     return 0.01;
   };
 
@@ -88,23 +115,20 @@ export default function Globe({
 
     if (country.id === selectedCountryCode) return 'rgba(59, 130, 246, 0.9)';
     if (country.properties?.name === hoveredCountry) return 'rgba(34, 197, 94, 0.8)';
-    if (country.id && visitedCountries.includes(country.id))
-      return 'rgba(250, 204, 21, 0.75)';
+    if (country.id && visitedSet.has(country.id)) return 'rgba(16, 185, 129, 0.2)';
 
     return 'rgba(148, 163, 184, 0.16)';
   };
 
   const getPolygonSideColor = (d: object) => {
     const country = d as GeoFeature;
-    if (country.id && visitedCountries.includes(country.id))
-      return 'rgba(250, 204, 21, 0.28)';
+    if (country.id && visitedSet.has(country.id)) return 'rgba(16, 185, 129, 0.14)';
     return 'rgba(148, 163, 184, 0.07)';
   };
 
   const getPolygonStrokeColor = (d: object) => {
     const country = d as GeoFeature;
-    if (country.id && visitedCountries.includes(country.id))
-      return 'rgba(250, 204, 21, 0.65)';
+    if (country.id && visitedSet.has(country.id)) return 'rgba(16, 185, 129, 0.4)';
     return 'rgba(255, 255, 255, 0.35)';
   };
 
@@ -115,6 +139,18 @@ export default function Globe({
 
   return (
     <div className="relative" style={{ width: globeSize, height: globeSize }}>
+      <div
+        className="pointer-events-none absolute inset-0"
+        aria-hidden="true"
+        style={{
+          transform: 'scale(1.12)',
+          borderRadius: '50%',
+          background:
+            'radial-gradient(circle, rgba(59,130,246,0.22) 0%, rgba(59,130,246,0.08) 40%, rgba(59,130,246,0) 72%)',
+          filter: 'blur(14px)',
+        }}
+      />
+
       <GlobeRenderer
         width={globeSize}
         height={globeSize}
@@ -127,6 +163,17 @@ export default function Globe({
         polygonSideColor={getPolygonSideColor}
         polygonStrokeColor={getPolygonStrokeColor}
         polygonLabel={getPolygonLabel}
+        pointsData={visitedMarkers}
+        pointLat="lat"
+        pointLng="lng"
+        pointColor={() => '#34D399'}
+        pointAltitude={0.012}
+        pointRadius={0.35}
+        pointResolution={10}
+        pointLabel={(d: object) => {
+          const marker = d as VisitedMarker;
+          return `${marker.countryName} visited`;
+        }}
         onGlobeReady={initializeControls}
         onPolygonHover={handlePolygonHover}
         onPolygonClick={handleCountryClick}

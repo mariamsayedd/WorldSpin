@@ -24,7 +24,7 @@ export default function Navigation() {
   return (
     <nav
       aria-label="Main navigation"
-      className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2"
+      className="fixed top-4 left-1/2 z-50 -translate-x-1/2"
     >
       {/* Outer pill */}
       <div
@@ -48,7 +48,7 @@ export default function Navigation() {
               onClick={() => router.push(path)}
               className="relative flex items-center gap-2 rounded-2xl outline-none focus-visible:ring-2"
               style={{
-                padding: isActive ? '9px 18px' : '9px 14px',
+                padding: isActive ? '8px 12px' : '8px 10px',
                 background: isActive ? 'rgba(255,255,255,0.1)' : 'transparent',
                 boxShadow: isActive
                   ? '0 1px 0 rgba(255,255,255,0.08) inset, 0 2px 8px rgba(0,0,0,0.2)'
@@ -74,7 +74,7 @@ export default function Navigation() {
 
               {/* Desktop label */}
               <span
-                className="hidden sm:block"
+                className="hidden md:block"
                 style={{
                   fontSize: 13,
                   fontWeight: isActive ? 700 : 500,
@@ -84,22 +84,6 @@ export default function Navigation() {
                   overflow: 'hidden',
                   opacity: isActive ? 1 : 0,
                   transition: 'max-width 0.25s ease, opacity 0.2s ease',
-                }}
-              >
-                {label}
-              </span>
-
-              {/* Mobile label */}
-              <span
-                className="sm:hidden"
-                style={{
-                  fontSize: 10,
-                  fontWeight: isActive ? 700 : 500,
-                  fontFamily: 'Nunito, system-ui, sans-serif',
-                  color: isActive
-                    ? '#F0F6FF'
-                    : 'rgba(150,175,225,0.4)',
-                  marginTop: 1,
                 }}
               >
                 {label}

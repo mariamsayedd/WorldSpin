@@ -97,20 +97,27 @@ export function useQuizSession() {
       return;
     }
 
-    const { score, total, percentage } = calculateScore(results);
-    const breakdown = calculateBreakdown(results);
-
     if (!mode) {
       return;
     }
 
+    const sessionId = `quiz-${Date.now()}`;
+    const enrichedResults = results.map((result) => ({
+      ...result,
+      sessionId,
+      mode,
+    }));
+
+    const { score, total, percentage } = calculateScore(enrichedResults);
+    const breakdown = calculateBreakdown(enrichedResults);
+
     const completedSession: QuizSession = {
-      id: `quiz-${Date.now()}`,
+      id: sessionId,
       mode,
       startedAt: startedAt ?? new Date(),
       completedAt: new Date(),
       questions,
-      results,
+      results: enrichedResults,
       score,
       totalQuestions: total,
       percentage,

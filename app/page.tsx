@@ -80,7 +80,7 @@ export default function Home() {
           </span>
         </div>
 
-        <div className="pointer-events-auto">
+        <div className="pointer-events-auto hidden sm:block">
           <DiscoveryCounter visited={visitedCount} total={195} />
         </div>
       </header>

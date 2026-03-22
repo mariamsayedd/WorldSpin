@@ -13,15 +13,16 @@ export default function CountryCard({
   onMarkVisited,
   isVisited,
 }: CountryCardProps) {
+
   return (
-    <div className="absolute bottom-6 left-1/2 z-20 min-w-[320px] max-w-[400px] -translate-x-1/2 rounded-2xl border border-white/20 bg-white/10 px-6 py-4 text-white shadow-xl backdrop-blur-md">
+    <div className="absolute bottom-6 left-1/2 z-20 min-w-[320px] max-w-[440px] -translate-x-1/2 rounded-2xl border border-white/20 bg-white/10 px-6 py-4 text-white shadow-xl backdrop-blur-md">
       <div className="mb-4 flex items-start justify-between gap-4">
         <div>
           <p className="text-xs uppercase tracking-widest text-white/50 mb-1">
             Selected Country
           </p>
           <p className="text-xl font-semibold">{country.name}</p>
-          <p className="text-sm text-white/70">{country.capital}</p>
+          <p className="text-sm text-white/70">Capital city: {country.capital}</p>
         </div>
 
         <button
@@ -45,6 +46,14 @@ export default function CountryCard({
         <div className="text-sm text-white/80">
           <p><span className="text-white/50">Region:</span> {country.region}</p>
           <p><span className="text-white/50">Subregion:</span> {country.subregion}</p>
+          <p><span className="text-white/50">Country code:</span> {country.code}</p>
+        </div>
+      </div>
+
+      <div className="mt-4 grid grid-cols-2 gap-3 rounded-lg border border-white/10 bg-white/5 p-3 text-xs text-white/80">
+        <div>
+          <p className="text-white/50">Population</p>
+          <p className="font-medium text-white">{country.population.toLocaleString()}</p>
         </div>
       </div>
 

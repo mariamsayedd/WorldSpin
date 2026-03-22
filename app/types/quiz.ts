@@ -43,6 +43,8 @@ export interface QuizResult {
   userAnswer: string;
   correctAnswer: string;
   timestamp: Date;
+  sessionId?: string;
+  mode?: QuizMode;
 }
 
 export interface QuizBreakdownItem {
@@ -78,4 +80,19 @@ export interface MasteryUpdate {
   changed: boolean;
   previousAccuracy: number;
   newAccuracy: number;
+}
+
+export interface QuizSessionSummary {
+  id: string;
+  date: Date;
+  mode: QuizMode;
+  score: number;
+  total: number;
+  percentage: number;
+}
+
+export interface TypePerformanceData {
+  flag: { correct: number; total: number };
+  capital: { correct: number; total: number };
+  region: { correct: number; total: number };
 }

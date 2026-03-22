@@ -53,7 +53,7 @@ export default function QuizSetup({ visitedCount, onStartQuiz, onCancel }: QuizS
 
       <div className="mt-8 text-center">
         <button onClick={onCancel} className="text-sm text-white/70 transition-colors hover:text-white">
-          ← Back to Navigation
+          ← Back to Explore
         </button>
       </div>
     </section>

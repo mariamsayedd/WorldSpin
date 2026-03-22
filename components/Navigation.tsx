@@ -6,7 +6,6 @@ import { Globe2, BookOpen, Brain, BarChart3 } from 'lucide-react';
 // ─── Nav items config ─────────────────────────────────────────────────────────
 const NAV_ITEMS = [
   { id: 'explore',  path: '/',          label: 'Explore',  Icon: Globe2,    color: '#60A5FA' },
-  { id: 'passport', path: '/passport',  label: 'Passport', Icon: BookOpen,  color: '#A78BFA' },
   { id: 'quiz',     path: '/quiz',      label: 'Quiz',     Icon: Brain,     color: '#F59E0B' },
   { id: 'stats',    path: '/dashboard', label: 'Dashboard',    Icon: BarChart3, color: '#34D399' },
 ] as const;

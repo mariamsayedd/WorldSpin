@@ -18,7 +18,6 @@ type QuizModeProps = {
   allCountries: CountryData[];
   visitedCount: number;
   onExit: () => void;
-  onViewPassport: () => void;
 };
 
 export default function QuizMode({
@@ -26,7 +25,6 @@ export default function QuizMode({
   allCountries,
   visitedCount,
   onExit,
-  onViewPassport,
 }: QuizModeProps) {
   const quiz = useQuizSession();
   const { results: historicalResults, recordResults } = useQuizResults();
@@ -142,7 +140,6 @@ export default function QuizMode({
         session={quiz.session}
         updatedMastery={masteryUpdates}
         onRetake={quiz.retryQuiz}
-        onViewPassport={onViewPassport}
         onExit={() => {
           quiz.exitQuiz();
           onExit();

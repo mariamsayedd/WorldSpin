@@ -5,7 +5,6 @@ type QuizResultsProps = {
   session: QuizSession;
   updatedMastery: MasteryUpdate[];
   onRetake: () => void;
-  onViewPassport: () => void;
   onExit: () => void;
 };
 
@@ -31,7 +30,6 @@ export default function QuizResults({
   session,
   updatedMastery,
   onRetake,
-  onViewPassport,
   onExit,
 }: QuizResultsProps) {
   const scorer = new QuizScorer();
@@ -121,12 +119,6 @@ export default function QuizResults({
           className="rounded-lg border border-white/20 bg-white/10 px-4 py-2 text-sm font-semibold transition-colors hover:bg-white/20"
         >
           Retake Quiz
-        </button>
-        <button
-          onClick={onViewPassport}
-          className="rounded-lg border border-blue-400/40 bg-blue-500/20 px-4 py-2 text-sm font-semibold text-blue-100 transition-colors hover:bg-blue-500/30"
-        >
-          View Passport
         </button>
         <button
           onClick={onExit}

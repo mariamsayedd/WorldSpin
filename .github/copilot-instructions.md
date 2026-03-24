@@ -197,17 +197,44 @@ Test user knowledge of visited countries
 
 ### Rules
 - Only generate from visited countries
-- 10 questions per session
+- 3 questions per session
 - 4 options per question
 - Immediate feedback
 
 ### Components
-- QuizMode
-- QuizQuestion
-- QuizResults
+/app
+  /quiz
+    /page.tsx                          # Route component (Composition)
+
+/components
+  /Quiz
+    /QuizMode.tsx                      # Main orchestrator (Composition)
+    /QuizSetup.tsx                     # Quiz configuration screen
+    /QuizQuestion.tsx                  # Individual question UI
+    /QuizFeedback.tsx                  # Immediate answer feedback
+    /QuizResults.tsx                   # Final results screen
+    /QuizProgress.tsx                  # Progress bar component
+    /QuizOptionButton.tsx              # Reusable option button
+    /QuizEmptyState.tsx                # No visited countries state
+
+/lib
+  /quiz
+    /question-generator.ts             # Generate questions (SRP)
+    /quiz-validator.ts                 # Validate answers (SRP)
+    /quiz-scorer.ts                    # Calculate scores (SRP)
+    /quiz-types.ts                     # Type definitions
+    /quiz-config.ts                    # Configuration constants
+
+/hooks
+  /useQuizSession.ts                   # Quiz state management
+  /useQuizResults.ts                   # Results persistence
+  /useQuizTimer.ts                     # Optional timer logic
+
+/types
+  /quiz.ts                             # Shared type definitions
 
 ### Behavior
-- Show progress (Question X/10)
+- Show progress (Question X/3)
 - Highlight correct/incorrect answers
 - Auto advance after short delay
 - Show final score
@@ -231,24 +258,31 @@ Store:
 ### Goal
 Display user progress and insights
 
-### Sections
+/components/Dashboard
+  /index.tsx                        # Main dashboard container
+  /OverviewCards/
+    /index.tsx                      # Section 1 container
+    /CountriesCard.tsx
+    /QuizAccuracyCard.tsx
+    /ContinentsCard.tsx
+    /StreakCard.tsx
+    /StatCard.tsx                   # Reusable card base
+  /QuizPerformance/
+    /index.tsx                      # Section 2 container
+    /OverallAccuracy.tsx
+    /MasteryBreakdown.tsx
+    /TypePerformance.tsx
+    /RecentQuizHistory.tsx
+  /JourneyAnalytics/
+    /index.tsx                      # Section 3 container (Journey)
+  /EmptyState.tsx                   # No data state
 
-Overview Cards:
-- Countries visited (X/195)
-- Continents explored
-- Quiz accuracy
-- Learning streak
+/lib/dashboard
+  /dashboard-calculator.ts          # Calculate all stats
+  /streak-calculator.ts             # Streak logic
 
-Region Breakdown:
-- Progress per continent
-- Visual progress bars
-
-Recent Activity:
-- Last visited countries
-- Dates
-
-Mastery Summary:
-- new / learning / mastered counts
+/hooks
+  /useDashboardData.ts              # Aggregate all data
 
 ### Layout
 - Grid for stats

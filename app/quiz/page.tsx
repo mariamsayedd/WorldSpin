@@ -47,7 +47,6 @@ export default function QuizPage() {
         visitedCount={visitedCount}
         allCountries={countries}
         onExit={() => router.push('/')}
-        onViewPassport={() => router.push('/passport')}
       />
     </main>
   );

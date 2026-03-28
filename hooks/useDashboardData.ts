@@ -59,6 +59,7 @@ export function useDashboardData({
     const mastery = calculateMasteryCounts(visitedCountries, getAccuracy);
 
     return {
+      results: quizResults,
       hasQuizData,
       overallAccuracy,
       totalQuestions,

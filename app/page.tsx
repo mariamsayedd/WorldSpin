@@ -4,12 +4,15 @@ import { useState } from 'react';
 import Globe from '@/components/Globe';
 import CountryCard from '@/components/CountryCard';
 import DiscoveryCounter from '@/components/DiscoveryCounter';
+import RecommendationPanel from '@/components/RecommendationPanel';
 import RoadmapPanel from '@/components/ExploreJourney/RoadmapPanel';
 import RoadmapToggle from '@/components/ExploreJourney/RoadmapToggle';
 import { useVisitedCountries } from '@/hooks/useVisitedCountries';
 import { useCountries } from '@/hooks/useCountries';
 import { useGeoJson } from '@/hooks/useGeoJson';
 import { useJourneyData } from '@/hooks/useJourneyData';
+import { useQuizResults } from '@/hooks/useQuizResults';
+import { useRecommendations } from '@/hooks/useRecommendations';
 import type { CountryData } from '@/lib/data';
 
 export default function Home() {
@@ -18,6 +21,7 @@ export default function Home() {
 
   const { visited, visitedCountries, visitedCount, markAsVisited, isVisited } =
     useVisitedCountries();
+  const { results: quizResults } = useQuizResults();
 
   const {
     countries: allCountries,
@@ -38,6 +42,14 @@ export default function Home() {
 
   const isLoading = countriesLoading || geoLoading;
   const error = countriesError || geoError;
+
+  const recommendations = useRecommendations({
+    visitedCodes: visited,
+    visitedHistory: visitedCountries,
+    allCountries,
+    quizResults,
+    enabled: !isLoading && !error,
+  });
 
   if (isLoading) {
     return (
@@ -96,10 +108,45 @@ export default function Home() {
         <CountryCard
           country={selectedCountry}
           onClose={() => setSelectedCountry(null)}
-          onMarkVisited={markAsVisited}
+          onMarkVisited={(code) => {
+            markAsVisited(code);
+            recommendations.onVisitCountry(code);
+          }}
           isVisited={isVisited(selectedCountry.code)}
         />
       )}
+
+      <div className="pointer-events-none absolute top-[78px] left-4 z-20 hidden max-w-md md:block">
+        <div className="pointer-events-auto">
+          <RecommendationPanel
+            sections={recommendations.sections}
+            hasRecommendations={recommendations.hasRecommendations}
+            surpriseRecommendation={recommendations.surpriseRecommendation}
+            onSelectRecommendation={recommendations.onSelectRecommendation}
+            onDismissRecommendation={recommendations.onDismissRecommendation}
+            onSelectCountry={(code) => {
+              const country = allCountries.find((item) => item.code === code) ?? null;
+              setSelectedCountry(country);
+            }}
+          />
+        </div>
+      </div>
+
+      <div className="pointer-events-none absolute right-4 bottom-4 left-4 z-20 md:hidden">
+        <div className="pointer-events-auto max-h-[44vh] overflow-hidden">
+          <RecommendationPanel
+            sections={recommendations.sections}
+            hasRecommendations={recommendations.hasRecommendations}
+            surpriseRecommendation={recommendations.surpriseRecommendation}
+            onSelectRecommendation={recommendations.onSelectRecommendation}
+            onDismissRecommendation={recommendations.onDismissRecommendation}
+            onSelectCountry={(code) => {
+              const country = allCountries.find((item) => item.code === code) ?? null;
+              setSelectedCountry(country);
+            }}
+          />
+        </div>
+      </div>
 
       <button
         onClick={() => setRoadmapOpen(true)}

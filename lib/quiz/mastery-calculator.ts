@@ -10,6 +10,10 @@ export class MasteryCalculator {
       return 'mastered';
     }
 
+    if (accuracyPercentage >= 70) {
+      return 'review';
+    }
+
     return 'learning';
   }
 
@@ -63,6 +67,7 @@ export class MasteryCalculator {
     const stars: Record<MasteryLevel, number> = {
       new: 1,
       learning: 3,
+      review: 4,
       mastered: 5,
     };
 
@@ -73,6 +78,7 @@ export class MasteryCalculator {
     const colors: Record<MasteryLevel, string> = {
       new: 'text-gray-400',
       learning: 'text-yellow-400',
+      review: 'text-sky-400',
       mastered: 'text-green-400',
     };
 

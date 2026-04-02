@@ -19,7 +19,17 @@ export type QuizMode = 'quick' | 'challenge';
 
 export type QuizQuestionType = 'flag' | 'capital' | 'region';
 
-export type MasteryLevel = 'new' | 'learning' | 'mastered';
+export type MasteryLevel = 'new' | 'learning' | 'review' | 'mastered';
+
+export interface CountryMemory {
+  countryCode: string;
+  repetitions: number;
+  easeFactor: number;
+  interval: number;
+  lastReviewedAt: Date;
+  nextReviewAt: Date;
+  masteryLevel: MasteryLevel;
+}
 
 export interface QuizQuestion {
   id: string;

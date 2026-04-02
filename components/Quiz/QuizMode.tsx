@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CountryData } from '@/lib/data';
 import { calculateMasteryLevel, calculateMasteryUpdates } from '@/lib/quiz/mastery-calculator';
 import { generateQuiz } from '@/lib/quiz/question-generator';
+import { useCountryMemories } from '@/hooks/useCountryMemories';
 import { useQuizResults } from '@/hooks/useQuizResults';
 import { useQuizSession } from '@/hooks/useQuizSession';
 import type { QuizMode as QuizModeType } from '@/app/types/quiz';
@@ -28,6 +29,7 @@ export default function QuizMode({
 }: QuizModeProps) {
   const quiz = useQuizSession();
   const { results: historicalResults, recordResults } = useQuizResults();
+  const { memoriesByCountry, recordQuizResults: recordCountryMemories } = useCountryMemories();
   const [error, setError] = useState<string | null>(null);
   const recordedSessionRef = useRef<string | null>(null);
 
@@ -45,13 +47,18 @@ export default function QuizMode({
     }
 
     recordResults(quiz.session.results);
+    recordCountryMemories(quiz.session.results);
     recordedSessionRef.current = quiz.session.id;
-  }, [quiz.state, quiz.session, recordResults]);
+  }, [quiz.state, quiz.session, recordResults, recordCountryMemories]);
 
   const handleStartQuiz = (mode: QuizModeType) => {
     try {
       setError(null);
-      const questions = generateQuiz(allCountries, visitedCountries, mode);
+      const questions = generateQuiz(allCountries, visitedCountries, mode, {
+        memoriesByCountry,
+        historicalResults,
+        today: new Date(),
+      });
       quiz.startQuiz(mode, questions);
     } catch (generationError) {
       const message = generationError instanceof Error ? generationError.message : 'Failed to start quiz';

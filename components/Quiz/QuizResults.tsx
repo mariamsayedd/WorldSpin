@@ -14,9 +14,20 @@ const typeMeta = {
   region: { emoji: '🌍', label: 'Regions', color: 'bg-amber-500' },
 } as const;
 
+const masteryRank = {
+  new: 0,
+  learning: 1,
+  review: 2,
+  mastered: 3,
+} as const;
+
 function masteryStars(level: MasteryUpdate['newLevel']) {
   if (level === 'mastered') {
     return '★★★★★';
+  }
+
+  if (level === 'review') {
+    return '★★★★☆';
   }
 
   if (level === 'learning') {
@@ -86,12 +97,10 @@ export default function QuizResults({
             <p className="text-sm text-white/60">No mastery updates yet.</p>
           ) : (
             updatedMastery.map((update) => {
-              const movedUp =
-                (update.previousLevel === 'new' && update.newLevel !== 'new') ||
-                (update.previousLevel === 'learning' && update.newLevel === 'mastered');
-              const movedDown =
-                (update.previousLevel === 'mastered' && update.newLevel !== 'mastered') ||
-                (update.previousLevel === 'learning' && update.newLevel === 'new');
+              const previousRank = masteryRank[update.previousLevel];
+              const newRank = masteryRank[update.newLevel];
+              const movedUp = newRank > previousRank;
+              const movedDown = newRank < previousRank;
 
               return (
                 <div key={update.countryCode} className="flex items-center justify-between text-sm">

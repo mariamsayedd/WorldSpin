@@ -1,9 +1,13 @@
 import { QuizScorer } from '@/lib/quiz/quiz-scorer';
 import type { MasteryUpdate, QuizSession } from '@/app/types/quiz';
+import type { QuizReviewInsight } from '@/lib/quiz/session-types';
 
 type QuizResultsProps = {
   session: QuizSession;
   updatedMastery: MasteryUpdate[];
+  review?: QuizReviewInsight | null;
+  isReviewLoading?: boolean;
+  reviewError?: string | null;
   onRetake: () => void;
   onExit: () => void;
 };
@@ -40,6 +44,9 @@ function masteryStars(level: MasteryUpdate['newLevel']) {
 export default function QuizResults({
   session,
   updatedMastery,
+  review,
+  isReviewLoading,
+  reviewError,
   onRetake,
   onExit,
 }: QuizResultsProps) {
@@ -49,7 +56,7 @@ export default function QuizResults({
   return (
     <section className="mx-auto w-full max-w-3xl rounded-2xl border border-white/20 bg-white/10 p-6 text-white backdrop-blur-md sm:p-8">
       <header className="mb-6 text-center">
-        <h2 className="mb-2 text-3xl font-bold">Quiz Complete! 🎉</h2>
+        <h2 className="mb-2 text-3xl font-bold">Quiz Review</h2>
         <p className={`${performance.color}`}>
           {performance.emoji} {performance.message}
         </p>
@@ -120,6 +127,100 @@ export default function QuizResults({
             })
           )}
         </div>
+      </div>
+
+      <div className="mb-6 space-y-4 border-b border-white/10 pb-6">
+        <p className="text-sm text-white/70">Review</p>
+
+        {isReviewLoading ? (
+          <div className="rounded-xl border border-white/10 bg-white/5 p-4 text-sm text-white/70">
+            Building your review...
+          </div>
+        ) : null}
+
+        {!isReviewLoading && reviewError ? (
+          <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-100">
+            Review unavailable: {reviewError}
+          </div>
+        ) : null}
+
+        {review ? (
+          <div className="space-y-4">
+            <section className="rounded-xl border border-white/10 bg-white/5 p-4">
+              <h3 className="mb-2 text-sm font-semibold text-white">Main takeaway</h3>
+              <p className="text-sm text-white/80">
+                {review.summary.trim() || 'No summary returned. Please retake this quiz review once.'}
+              </p>
+            </section>
+
+            <section className="rounded-xl border border-white/10 bg-white/5 p-4">
+              <h3 className="mb-2 text-sm font-semibold text-white">Weak areas</h3>
+              {review.weakAreas.length > 0 ? (
+                <ul className="space-y-2 text-sm text-white/80">
+                  {review.weakAreas.map((area) => (
+                    <li key={area}>• {area}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-white/60">No weak areas stood out.</p>
+              )}
+            </section>
+
+            <section className="rounded-xl border border-white/10 bg-white/5 p-4">
+              <h3 className="mb-2 text-sm font-semibold text-white">Countries you confused</h3>
+              {review.confusionNotes.length > 0 ? (
+                <ul className="space-y-2 text-sm text-white/80">
+                  {review.confusionNotes.map((note) => (
+                    <li key={note}>• {note}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-white/60">No major confusion patterns found.</p>
+              )}
+            </section>
+
+            <section className="rounded-xl border border-white/10 bg-white/5 p-4">
+              <h3 className="mb-2 text-sm font-semibold text-white">Memory tips</h3>
+              {review.memoryTips.length > 0 ? (
+                <ul className="space-y-2 text-sm text-white/80">
+                  {review.memoryTips.map((tip) => (
+                    <li key={tip.countryCode}>
+                      • {tip.tip}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-white/60">No extra memory tips needed this time.</p>
+              )}
+            </section>
+
+            <section className="rounded-xl border border-white/10 bg-white/5 p-4">
+              <h3 className="mb-2 text-sm font-semibold text-white">Patterns to watch</h3>
+              {review.patternsToWatch.length > 0 ? (
+                <ul className="space-y-2 text-sm text-white/80">
+                  {review.patternsToWatch.map((pattern) => (
+                    <li key={pattern}>• {pattern}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-white/60">No notable patterns yet.</p>
+              )}
+            </section>
+
+            <section className="rounded-xl border border-white/10 bg-white/5 p-4">
+              <h3 className="mb-2 text-sm font-semibold text-white">What to review next</h3>
+              {review.whatToReviewNext.length > 0 ? (
+                <ul className="space-y-2 text-sm text-white/80">
+                  {review.whatToReviewNext.map((item) => (
+                    <li key={item}>• {item}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-white/60">Keep reviewing mixed sets.</p>
+              )}
+            </section>
+          </div>
+        ) : null}
       </div>
 
       <div className="flex flex-wrap justify-center gap-3">

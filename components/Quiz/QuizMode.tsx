@@ -1,12 +1,12 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { CountryData } from '@/lib/data';
 import { calculateMasteryLevel, calculateMasteryUpdates } from '@/lib/quiz/mastery-calculator';
-import { generateQuiz } from '@/lib/quiz/question-generator';
+import { toQuizResultsForPersistence } from '@/lib/quiz/mastery-updater';
 import { useCountryMemories } from '@/hooks/useCountryMemories';
 import { useQuizResults } from '@/hooks/useQuizResults';
-import { useQuizSession } from '@/hooks/useQuizSession';
+import { useQuizRunner } from '@/hooks/useQuizRunner';
 import type { QuizMode as QuizModeType } from '@/app/types/quiz';
 import QuizEmptyState from './QuizEmptyState';
 import QuizFeedback from './QuizFeedback';
@@ -27,10 +27,9 @@ export default function QuizMode({
   visitedCount,
   onExit,
 }: QuizModeProps) {
-  const quiz = useQuizSession();
+  const quiz = useQuizRunner({ allCountries, visitedCountries });
   const { results: historicalResults, recordResults } = useQuizResults();
-  const { memoriesByCountry, recordQuizResults: recordCountryMemories } = useCountryMemories();
-  const [error, setError] = useState<string | null>(null);
+  const { recordQuizResults: recordCountryMemories } = useCountryMemories();
   const recordedSessionRef = useRef<string | null>(null);
 
   const countryMap = useMemo(() => {
@@ -38,7 +37,7 @@ export default function QuizMode({
   }, [allCountries]);
 
   useEffect(() => {
-    if (quiz.state !== 'completed' || !quiz.session) {
+    if (quiz.state !== 'completed' || !quiz.session || !quiz.mode) {
       return;
     }
 
@@ -46,50 +45,59 @@ export default function QuizMode({
       return;
     }
 
-    recordResults(quiz.session.results);
-    recordCountryMemories(quiz.session.results);
-    recordedSessionRef.current = quiz.session.id;
-  }, [quiz.state, quiz.session, recordResults, recordCountryMemories]);
-
-  const handleStartQuiz = (mode: QuizModeType) => {
-    try {
-      setError(null);
-      const questions = generateQuiz(allCountries, visitedCountries, mode, {
-        memoriesByCountry,
-        historicalResults,
-        today: new Date(),
-      });
-      quiz.startQuiz(mode, questions);
-    } catch (generationError) {
-      const message = generationError instanceof Error ? generationError.message : 'Failed to start quiz';
-      setError(message);
+    if (quiz.mode === 'review') {
+      return;
     }
-  };
+
+    const mode = quiz.mode as QuizModeType;
+    const results = toQuizResultsForPersistence(quiz.session, mode);
+    recordResults(results);
+    recordCountryMemories(results);
+    recordedSessionRef.current = quiz.session.id;
+  }, [quiz.state, quiz.session, quiz.mode, recordResults, recordCountryMemories]);
 
   const masteryUpdates = useMemo(() => {
-    if (!quiz.session) {
+    if (!quiz.session || !quiz.mode || quiz.mode === 'review') {
       return [];
     }
 
+    const mode = quiz.mode as QuizModeType;
+    const sessionResults = toQuizResultsForPersistence(quiz.session, mode);
     const countryNames = new Map(allCountries.map((country) => [country.code, country.name]));
-    return calculateMasteryUpdates(quiz.session.results, historicalResults, countryNames);
-  }, [allCountries, historicalResults, quiz.session]);
 
-  const currentCountry = quiz.currentQuestion ? countryMap.get(quiz.currentQuestion.countryCode) ?? null : null;
+    return calculateMasteryUpdates(sessionResults, historicalResults, countryNames);
+  }, [allCountries, historicalResults, quiz.mode, quiz.session]);
+
+  const currentCountry = quiz.currentQuestion
+    ? countryMap.get(quiz.currentQuestion.countryCode) ?? null
+    : null;
 
   if (visitedCount === 0) {
     return <QuizEmptyState onStartExploring={onExit} />;
   }
 
-  if (quiz.state === 'not-started' || quiz.state === 'setup') {
+  if (quiz.state === 'setup' || quiz.state === 'not-started') {
     return (
       <div className="w-full">
-        {error ? (
+        {quiz.error ? (
           <div className="mx-auto mb-4 w-full max-w-4xl rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-200">
-            {error}
+            {quiz.error}
           </div>
         ) : null}
-        <QuizSetup visitedCount={visitedCount} onStartQuiz={handleStartQuiz} onCancel={onExit} />
+
+        {quiz.isCreating ? (
+          <div className="mx-auto mb-4 w-full max-w-4xl rounded-lg border border-white/20 bg-white/10 px-4 py-2 text-sm text-white/80">
+            Preparing your quiz session...
+          </div>
+        ) : null}
+
+        <QuizSetup
+          visitedCount={visitedCount}
+          onStartQuiz={(mode) => {
+            void quiz.startQuiz(mode);
+          }}
+          onCancel={onExit}
+        />
       </div>
     );
   }
@@ -97,21 +105,33 @@ export default function QuizMode({
   if (quiz.state === 'in-progress' && quiz.currentQuestion) {
     return (
       <QuizQuestion
-        question={quiz.currentQuestion}
+        question={{
+          id: quiz.currentQuestion.id,
+          type: quiz.currentQuestion.questionType,
+          countryCode: quiz.currentQuestion.countryCode,
+          question: quiz.currentQuestion.prompt,
+          correctAnswer: quiz.currentQuestion.correctAnswer,
+          options: quiz.currentQuestion.options,
+          flagUrl: quiz.currentQuestion.flagUrl,
+          metadata: {
+            difficulty: 'medium',
+            region: quiz.currentQuestion.region,
+          },
+        }}
         currentIndex={quiz.currentIndex}
         totalQuestions={quiz.totalQuestions}
         onSelectAnswer={(answer) => {
           quiz.submitAnswer(answer);
         }}
-        selectedAnswer={quiz.userAnswer}
+        selectedAnswer={null}
         isAnswered={false}
       />
     );
   }
 
-  if (quiz.state === 'feedback' && quiz.currentQuestion && quiz.currentResult && currentCountry) {
+  if (quiz.state === 'feedback' && quiz.currentQuestion && quiz.feedback && currentCountry) {
     const historicalForCountry = historicalResults.filter(
-      (result) => result.countryCode === quiz.currentResult?.countryCode
+      (result) => result.countryCode === quiz.currentQuestion?.countryCode
     );
 
     const previousCorrect = historicalForCountry.filter((result) => result.correct).length;
@@ -123,7 +143,7 @@ export default function QuizMode({
     const newAccuracy =
       historicalForCountry.length + 1 > 0
         ? Math.round(
-            ((previousCorrect + (quiz.currentResult.correct ? 1 : 0)) /
+            ((previousCorrect + (quiz.feedback.isCorrect ? 1 : 0)) /
               (historicalForCountry.length + 1)) *
               100
           )
@@ -131,9 +151,10 @@ export default function QuizMode({
 
     return (
       <QuizFeedback
-        question={quiz.currentQuestion}
-        userAnswer={quiz.currentResult.userAnswer}
-        isCorrect={quiz.currentResult.correct}
+        questionType={quiz.currentQuestion.questionType}
+        correctAnswer={quiz.currentQuestion.correctAnswer}
+        userAnswer={quiz.feedback.userAnswer}
+        isCorrect={quiz.feedback.isCorrect}
         country={currentCountry}
         newMasteryLevel={calculateMasteryLevel(Math.max(previousAccuracy, newAccuracy))}
         onNext={quiz.nextQuestion}
@@ -141,11 +162,31 @@ export default function QuizMode({
     );
   }
 
-  if (quiz.state === 'completed' && quiz.session) {
+  if (quiz.state === 'completed' && quiz.session && quiz.session.summary) {
+    const breakdown = quiz.session.summary.breakdown;
+
     return (
       <QuizResults
-        session={quiz.session}
+        session={{
+          id: quiz.session.id,
+          mode: (quiz.mode === 'challenge' ? 'challenge' : 'quick') as QuizModeType,
+          startedAt: new Date(quiz.session.createdAt),
+          completedAt: new Date(),
+          questions: [],
+          results: [],
+          score: quiz.session.summary.correctCount,
+          totalQuestions: quiz.session.summary.totalCount,
+          percentage: quiz.session.summary.accuracy,
+          breakdown: {
+            flag: breakdown.flag,
+            capital: breakdown.capital,
+            region: breakdown.region,
+          },
+        }}
         updatedMastery={masteryUpdates}
+          review={quiz.session.review}
+          isReviewLoading={quiz.isGeneratingReview}
+          reviewError={quiz.reviewError}
         onRetake={quiz.retryQuiz}
         onExit={() => {
           quiz.exitQuiz();

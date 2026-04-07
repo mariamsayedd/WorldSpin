@@ -1,10 +1,14 @@
+'use client';
+
 import { useEffect } from 'react';
 import type { CountryData } from '@/lib/data';
 import { MasteryCalculator } from '@/lib/quiz/mastery-calculator';
-import type { MasteryLevel, QuizQuestion } from '@/app/types/quiz';
+import type { MasteryLevel } from '@/app/types/quiz';
+import type { QuizSessionQuestionType } from '@/lib/quiz/session-types';
 
 type QuizFeedbackProps = {
-  question: QuizQuestion;
+  questionType: QuizSessionQuestionType;
+  correctAnswer: string;
   userAnswer: string;
   isCorrect: boolean;
   country: CountryData;
@@ -19,7 +23,8 @@ function renderStars(level: MasteryLevel) {
 }
 
 export default function QuizFeedback({
-  question,
+  questionType,
+  correctAnswer,
   userAnswer,
   isCorrect,
   country,
@@ -27,17 +32,25 @@ export default function QuizFeedback({
   onNext,
 }: QuizFeedbackProps) {
   useEffect(() => {
-    const timeout = window.setTimeout(onNext, isCorrect ? 4000 : 5000);
+    if (!isCorrect) {
+      return;
+    }
+
+    const timeout = window.setTimeout(onNext, 5000);
     return () => window.clearTimeout(timeout);
   }, [isCorrect, onNext]);
 
   return (
     <section className="mx-auto w-full max-w-3xl animate-in fade-in duration-200 rounded-2xl border border-white/20 bg-white/10 p-6 text-white backdrop-blur-md sm:p-8">
-      <h2 className={`mb-5 text-center text-2xl font-bold ${isCorrect ? 'text-green-400' : 'text-red-400'}`}>
+      <h2
+        className={`mb-5 text-center text-2xl font-bold ${
+          isCorrect ? 'text-green-400' : 'text-red-400'
+        }`}
+      >
         {isCorrect ? '✓ Correct!' : '✗ Incorrect'}
       </h2>
 
-      {question.type === 'flag' && country.flag ? (
+      {questionType === 'flag' && country.flag ? (
         <div className="mb-5 flex justify-center">
           <img
             src={country.flag}
@@ -60,7 +73,7 @@ export default function QuizFeedback({
       ) : null}
 
       {!isCorrect ? (
-        <p className="mb-5 text-center text-white/70">The correct answer is: {question.correctAnswer}</p>
+        <p className="mb-5 text-center text-white/70">The correct answer is: {correctAnswer}</p>
       ) : null}
 
       <div className="mb-6 border-t border-white/10 pt-5 text-center">
@@ -75,7 +88,11 @@ export default function QuizFeedback({
         >
           Next Question →
         </button>
-        <p className="mt-2 text-xs text-white/50">Auto-advance in {isCorrect ? '2' : '3'}s</p>
+        {isCorrect ? (
+          <p className="mt-2 text-xs text-white/50">Auto-advance in 5s</p>
+        ) : (
+          <p className="mt-2 text-xs text-white/50">Manual advance for wrong answers</p>
+        )}
       </div>
     </section>
   );

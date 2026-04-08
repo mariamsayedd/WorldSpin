@@ -44,8 +44,16 @@ export type QuizSessionSummary = {
 
 export type QuizReviewInsight = {
   summary: string;
+  items: Array<{
+    reviewKey: string;
+    differenceNote: string;
+    memoryHook: string;
+  }>;
   source: 'ai' | 'fallback';
   generatedAt: string;
+  qualityScore?: number;
+  validationErrors?: string[];
+  validationWarnings?: string[];
 };
 
 export type QuizSession = {

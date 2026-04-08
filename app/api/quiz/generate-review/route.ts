@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
-import { generateQuizReview } from '../../../../lib/ai/review-generator';
-import type { QuizReviewInput } from '../../../../lib/ai/review-generator';
+import { generateQuizReview } from '../../../../lib/ai/quiz/review-generator';
+import type { QuizReviewInput } from '../../../../lib/ai/quiz/review-generator';
 
 function isValidWrongAnswerItem(item: unknown): item is QuizReviewInput['wrongAnswers'][number] {
   if (!item || typeof item !== 'object') {
@@ -9,6 +9,7 @@ function isValidWrongAnswerItem(item: unknown): item is QuizReviewInput['wrongAn
 
   const candidate = item as Partial<QuizReviewInput['wrongAnswers'][number]>;
   return (
+    typeof candidate.reviewKey === 'string' &&
     typeof candidate.countryCode === 'string' &&
     typeof candidate.countryName === 'string' &&
     (candidate.questionType === 'flag' || candidate.questionType === 'capital' || candidate.questionType === 'region') &&

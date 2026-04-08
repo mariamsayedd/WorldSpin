@@ -2,9 +2,21 @@ import { QuizScorer } from '@/lib/quiz/quiz-scorer';
 import type { MasteryUpdate, QuizSession } from '@/app/types/quiz';
 import type { QuizReviewInsight } from '@/lib/quiz/session-types';
 
+type WrongAnswerDetail = {
+  reviewKey: string;
+  countryCode: string;
+  countryName: string;
+  questionType: 'flag' | 'capital' | 'region';
+  userAnswer: string;
+  correctAnswer: string;
+  correctFlagUrl?: string;
+  wrongFlagUrl?: string;
+};
+
 type QuizResultsProps = {
   session: QuizSession;
   updatedMastery: MasteryUpdate[];
+  wrongAnswerDetails: WrongAnswerDetail[];
   review?: QuizReviewInsight | null;
   isReviewLoading?: boolean;
   reviewError?: string | null;
@@ -45,6 +57,7 @@ function masteryStars(level: MasteryUpdate['newLevel']) {
 export default function QuizResults({
   session,
   updatedMastery,
+  wrongAnswerDetails,
   review,
   isReviewLoading,
   reviewError,
@@ -54,6 +67,7 @@ export default function QuizResults({
 }: QuizResultsProps) {
   const scorer = new QuizScorer();
   const performance = scorer.getPerformanceMessage(session.percentage);
+  const reviewItemsByKey = new Map(review?.items.map((item) => [item.reviewKey, item]) ?? []);
 
   return (
     <section className="mx-auto w-full max-w-3xl rounded-2xl border border-white/20 bg-white/10 p-6 text-white backdrop-blur-md sm:p-8">
@@ -156,23 +170,78 @@ export default function QuizResults({
         ) : null}
 
         {review ? (
-          <section className="rounded-xl border border-white/10 bg-white/5 p-4">
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-white">Main takeaway</h3>
-              <span
-                className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                  review.source === 'ai'
-                    ? 'bg-emerald-500/20 text-emerald-300'
-                    : 'bg-amber-500/20 text-amber-300'
-                }`}
-              >
-                {review.source === 'ai' ? 'AI summary' : 'Fallback summary'}
-              </span>
-            </div>
-            <p className="text-sm leading-relaxed text-white/85">
-              {review.summary.trim() || 'No summary returned. Please retake this quiz review once.'}
-            </p>
-          </section>
+          <div className="space-y-3">
+            <section className="rounded-xl border border-white/10 bg-white/5 p-4">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-white">Main takeaway</h3>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                    review.source === 'ai'
+                      ? 'bg-emerald-500/20 text-emerald-300'
+                      : 'bg-amber-500/20 text-amber-300'
+                  }`}
+                >
+                  {review.source === 'ai' ? 'AI summary' : 'Fallback summary'}
+                </span>
+              </div>
+              <p className="text-sm leading-relaxed text-white/85">
+                {review.summary.trim() || 'No summary returned. Please retake this quiz review once.'}
+              </p>
+            </section>
+
+            {wrongAnswerDetails.map((item) => {
+              const reviewItem = reviewItemsByKey.get(item.reviewKey);
+
+              return (
+                <section key={item.reviewKey} className="rounded-xl border border-white/10 bg-white/5 p-4">
+                  <div className="mb-2 flex items-center justify-between gap-3">
+                    <h4 className="text-sm font-semibold text-white">{item.countryName}</h4>
+                    <span className="rounded-full bg-white/10 px-2 py-0.5 text-xs text-white/70">
+                      {item.questionType}
+                    </span>
+                  </div>
+
+                  <p className="text-xs text-white/60">Your answer: {item.userAnswer}</p>
+                  <p className="mb-3 text-xs text-white/60">Correct answer: {item.correctAnswer}</p>
+
+                  {(item.questionType === 'flag' || item.questionType === 'capital') &&
+                  (item.correctFlagUrl || item.wrongFlagUrl) ? (
+                    <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div>
+                        <p className="mb-1 text-xs text-red-200">Selected</p>
+                        {item.wrongFlagUrl ? (
+                          <img
+                            src={item.wrongFlagUrl}
+                            alt={`${item.userAnswer} flag`}
+                            className="h-[84px] w-full rounded-md object-cover"
+                          />
+                        ) : (
+                          <p className="text-xs text-white/50">No flag available.</p>
+                        )}
+                      </div>
+                      <div>
+                        <p className="mb-1 text-xs text-emerald-200">Correct</p>
+                        {item.correctFlagUrl ? (
+                          <img
+                            src={item.correctFlagUrl}
+                            alt={`${item.countryName} flag`}
+                            className="h-[84px] w-full rounded-md object-cover"
+                          />
+                        ) : (
+                          <p className="text-xs text-white/50">No flag available.</p>
+                        )}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  <div className="space-y-2 text-sm text-white/85">
+                    <p>{reviewItem?.differenceNote || 'Review the difference between your answer and the correct fact.'}</p>
+                    <p>{reviewItem?.memoryHook || 'Use one short memory cue and test yourself again on this item.'}</p>
+                  </div>
+                </section>
+              );
+            })}
+          </div>
         ) : null}
       </div>
 

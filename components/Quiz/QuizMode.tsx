@@ -72,6 +72,41 @@ export default function QuizMode({
     ? countryMap.get(quiz.currentQuestion.countryCode) ?? null
     : null;
 
+  const wrongAnswerDetails = useMemo(() => {
+    if (!quiz.session) {
+      return [];
+    }
+
+    return quiz.session.answers
+      .map((answer) => {
+        if (answer.isCorrect) {
+          return null;
+        }
+
+        const question = quiz.session?.questions.find((item) => item.id === answer.questionId);
+        if (!question) {
+          return null;
+        }
+
+        const wrongCountry = allCountries.find(
+          (country) => country.name.toLowerCase() === answer.userAnswer.toLowerCase()
+        );
+        const correctCountry = allCountries.find((country) => country.code === question.countryCode);
+
+        return {
+          reviewKey: question.id,
+          countryCode: question.countryCode,
+          countryName: question.countryName,
+          questionType: question.questionType,
+          userAnswer: answer.userAnswer,
+          correctAnswer: question.correctAnswer,
+          correctFlagUrl: correctCountry?.flag,
+          wrongFlagUrl: wrongCountry?.flag,
+        };
+      })
+      .filter((item) => item !== null);
+  }, [allCountries, quiz.session]);
+
   if (visitedCount === 0) {
     return <QuizEmptyState onStartExploring={onExit} />;
   }
@@ -184,9 +219,10 @@ export default function QuizMode({
           },
         }}
         updatedMastery={masteryUpdates}
-          review={quiz.session.review}
-          isReviewLoading={quiz.isGeneratingReview}
-          reviewError={quiz.reviewError}
+        wrongAnswerDetails={wrongAnswerDetails}
+        review={quiz.session.review}
+        isReviewLoading={quiz.isGeneratingReview}
+        reviewError={quiz.reviewError}
         onGenerateReview={() => {
           void quiz.generateReview();
         }}

@@ -126,6 +126,7 @@ export function useQuizRunner({ allCountries, visitedCountries }: UseQuizRunnerP
         }
 
         return {
+          reviewKey: question.id,
           countryCode: question.countryCode,
           countryName: question.countryName,
           questionType: question.questionType,
@@ -137,6 +138,7 @@ export function useQuizRunner({ allCountries, visitedCountries }: UseQuizRunnerP
         (
           item
         ): item is {
+          reviewKey: string;
           countryCode: string;
           countryName: string;
           questionType: 'flag' | 'capital' | 'region';

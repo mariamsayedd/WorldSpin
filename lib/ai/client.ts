@@ -10,7 +10,21 @@ export type ChatOptions = {
   temperature?: number;
   maxTokens?: number;
   model?: string;
+  allowModelSwitching?: boolean;
+  switchOnTimeoutOnly?: boolean;
   reasoning?: boolean;
+  responseFormat?:
+    | {
+        type: 'json_object';
+      }
+    | {
+        type: 'json_schema';
+        json_schema: {
+          name: string;
+          schema: Record<string, unknown>;
+          strict?: boolean;
+        };
+      };
   timeoutMs?: number;
   maxRetries?: number;
 };
@@ -94,6 +108,10 @@ function isTimeoutError(error: unknown): boolean {
   return error instanceof Error && error.message.toLowerCase().includes('timed out');
 }
 
+function isRetryableStatus(status: number | null): boolean {
+  return status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
+}
+
 function classifyFailureReason(
   error: unknown,
   status: number | null,
@@ -152,33 +170,28 @@ function extractMessageContent(content: unknown): string {
   throw new Error('Model returned no visible content');
 }
 
-function summarizeUnknownContent(content: unknown): Record<string, unknown> {
-  if (Array.isArray(content)) {
-    return {
-      kind: 'array',
-      length: content.length,
-      sample: content.slice(0, 2),
-    };
-  }
+function parseModelList(value: string | undefined): string[] {
+  if (!value) return [];
 
-  if (content && typeof content === 'object') {
-    return {
-      kind: 'object',
-      keys: Object.keys(content as Record<string, unknown>).slice(0, 10),
-    };
-  }
-
-  return {
-    kind: typeof content,
-    value: content === null ? 'null' : String(content),
-  };
+  return value
+    .split(',')
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
 }
+
+function unique(models: string[]): string[] {
+  return Array.from(new Set(models));
+}
+
+const DEFAULT_FREE_MODELS = [
+  'nvidia/llama-3.1-nemotron-nano-8b-v1:free',
+  'qwen/qwen-2.5-7b-instruct:free',
+  'stepfun/step-3.5-flash:free',
+];
 
 export class QwenClient {
   private apiKey: string;
   private baseURL: string;
-  private model: string;
-  private fallbackModel: string | null;
   private candidateModels: string[];
 
   constructor() {
@@ -191,21 +204,33 @@ export class QwenClient {
 
     this.apiKey = apiKey;
     this.baseURL = baseURL.replace(/\/$/, '');
-    this.model = process.env.QWEN_MODEL || 'stepfun/step-3.5-flash:free';
-    this.fallbackModel = process.env.QWEN_FALLBACK_MODEL || null;
 
-    const envCandidates = process.env.QWEN_FREE_MODELS
-      ?.split(',')
-      .map((value) => value.trim())
-      .filter(Boolean);
-
-    this.candidateModels = Array.from(
-      new Set([
-        this.model,
-        ...(this.fallbackModel ? [this.fallbackModel] : []),
-        ...(envCandidates ?? []),
-      ])
+    const envPrimary = process.env.QWEN_MODEL?.trim();
+    const envFallback = process.env.QWEN_FALLBACK_MODEL?.trim();
+    const envList = parseModelList(process.env.QWEN_FREE_MODELS);
+    const envOrdered = [envPrimary, envFallback, ...envList].filter(
+      (item): item is string => typeof item === 'string' && item.length > 0
     );
+
+    const acceptedEnvModels = envOrdered.filter((model) => {
+      if (!model.endsWith(':free')) {
+        console.warn('[AI] Ignoring non-free model from env chain', {
+          model,
+        });
+        return false;
+      }
+
+      return true;
+    });
+
+    this.candidateModels =
+      acceptedEnvModels.length > 0
+        ? unique(acceptedEnvModels)
+        : unique(DEFAULT_FREE_MODELS);
+
+    console.info('[AI] Initialized free model chain', {
+      models: this.candidateModels,
+    });
   }
 
   private async createChatCompletion(
@@ -214,7 +239,7 @@ export class QwenClient {
     options: ChatOptions
   ): Promise<OpenRouterAssistantMessage> {
     const controller = new AbortController();
-    const timeoutMs = options.timeoutMs ?? 3000;
+    const timeoutMs = options.timeoutMs ?? 3500;
 
     const timeoutId = setTimeout(() => {
       controller.abort();
@@ -231,8 +256,9 @@ export class QwenClient {
         body: JSON.stringify({
           model,
           messages,
-          temperature: options.temperature ?? 0.6,
+          temperature: options.temperature ?? 0.5,
           max_tokens: options.maxTokens ?? 180,
+          ...(options.responseFormat ? { response_format: options.responseFormat } : {}),
           ...(options.reasoning ? { reasoning: { enabled: true } } : {}),
         }),
       });
@@ -240,8 +266,7 @@ export class QwenClient {
       const payload = (await response.json()) as OpenRouterChatResponse;
 
       if (!response.ok) {
-        const errorMessage =
-          payload?.error?.message || `Provider returned error (${response.status})`;
+        const errorMessage = payload?.error?.message || `Provider returned error (${response.status})`;
         throw new OpenRouterHttpError(response.status, errorMessage);
       }
 
@@ -271,93 +296,124 @@ export class QwenClient {
     options?: ChatOptions
   ): Promise<{ content: string; diagnostics: AISuccessDiagnostics }> {
     const mergedOptions: ChatOptions = {
-      timeoutMs: 3000,
-      maxRetries: 0,
+      timeoutMs: 3500,
+      maxRetries: 1,
+      allowModelSwitching: true,
+      switchOnTimeoutOnly: false,
       reasoning: false,
       ...options,
     };
 
-    let activeModel = mergedOptions.model || this.model;
-    let attempts = 0;
-    let modelIndex = this.candidateModels.indexOf(activeModel);
-    if (modelIndex < 0) modelIndex = 0;
-    const attemptedModels: string[] = [activeModel];
+    const requestedModel =
+      mergedOptions.model && mergedOptions.model.endsWith(':free')
+        ? mergedOptions.model
+        : undefined;
 
-    while (attempts <= (mergedOptions.maxRetries ?? 0)) {
-      try {
-        const message = await this.createChatCompletion(activeModel, messages, mergedOptions);
-        const content = extractMessageContent(message.content);
-        return {
-          content,
-          diagnostics: {
-            source: 'provider',
-            usedModel: activeModel,
-            attemptedModels,
-            switchedModels: attemptedModels.length > 1,
-            timeoutMs: mergedOptions.timeoutMs ?? 3000,
-          },
-        };
-      } catch (error) {
-        const status = getStatusCode(error);
-        const nextModel = this.candidateModels[modelIndex + 1];
-        const timeout = isTimeoutError(error);
+    if (mergedOptions.model && !requestedModel) {
+      console.warn('[AI] Ignoring unsupported requested model in call options', {
+        model: mergedOptions.model,
+      });
+    }
 
-        if ((status === 429 || timeout) && nextModel) {
-          console.warn('[AI] Switching model', {
-            reason: timeout ? 'timeout' : 'rate-limit',
-            fromModel: activeModel,
-            toModel: nextModel,
+    const fullModelOrder = requestedModel
+      ? unique([requestedModel, ...this.candidateModels.filter((m) => m !== requestedModel)])
+      : this.candidateModels;
+
+    const orderedModels = mergedOptions.allowModelSwitching
+      ? fullModelOrder
+      : fullModelOrder.slice(0, 1);
+
+    const attemptedModels: string[] = [];
+    let lastError: unknown = null;
+    let lastStatus: number | null = null;
+    let lastTimeout = false;
+
+    for (let modelIndex = 0; modelIndex < orderedModels.length; modelIndex += 1) {
+      const model = orderedModels[modelIndex];
+      attemptedModels.push(model);
+
+      for (let retry = 0; retry <= (mergedOptions.maxRetries ?? 0); retry += 1) {
+        try {
+          console.info('[AI] Attempting model request', {
+            model,
+            retry,
+            timeoutMs: mergedOptions.timeoutMs,
           });
-          activeModel = nextModel;
-          modelIndex += 1;
-          attempts += 1;
-          attemptedModels.push(nextModel);
-          continue;
-        }
 
-        if (
-          status === 429 ||
-          status === 500 ||
-          status === 502 ||
-          status === 503
-        ) {
-          console.warn('[AI] Provider failure without more model fallbacks', {
-            model: activeModel,
-            status,
-            error: error instanceof Error ? error.message : 'Unknown error',
+          const message = await this.createChatCompletion(model, messages, mergedOptions);
+          const content = extractMessageContent(message.content);
+
+          if (!content.trim()) {
+            throw new Error('Model returned no visible content');
+          }
+
+          return {
+            content,
+            diagnostics: {
+              source: 'provider',
+              usedModel: model,
+              attemptedModels,
+              switchedModels: attemptedModels.length > 1,
+              timeoutMs: mergedOptions.timeoutMs ?? 3500,
+            },
+          };
+        } catch (error) {
+          lastError = error;
+          lastStatus = getStatusCode(error);
+          lastTimeout = isTimeoutError(error);
+          const reason = classifyFailureReason(error, lastStatus, lastTimeout);
+
+          console.warn('[AI] Model request failed', {
+            model,
+            retry,
+            reason,
+            status: lastStatus,
+            message: error instanceof Error ? error.message : 'Unknown error',
           });
-        }
 
-        console.warn('[AI] Could not parse or fetch model response', {
-          model: activeModel,
-          error: error instanceof Error ? error.message : 'Unknown error',
-          summary:
-            error instanceof Error && error.message === 'Model returned no visible content'
-              ? summarizeUnknownContent(null)
-              : undefined,
+          const canRetrySameModel = (lastTimeout || isRetryableStatus(lastStatus)) && retry < (mergedOptions.maxRetries ?? 0);
+          if (canRetrySameModel) {
+            await sleep(200 * (retry + 1));
+            continue;
+          }
+
+          break;
+        }
+      }
+
+      const nextModel = orderedModels[modelIndex + 1];
+      if (!mergedOptions.allowModelSwitching) {
+        break;
+      }
+
+      if (mergedOptions.switchOnTimeoutOnly && !lastTimeout) {
+        console.warn('[AI] Not switching model because failure was not timeout', {
+          model,
+          reason: classifyFailureReason(lastError, lastStatus, lastTimeout),
         });
+        break;
+      }
 
-        const providerMessage = error instanceof Error ? error.message : 'Unknown error';
-        throw new QwenChatError(providerMessage, {
-          reason: classifyFailureReason(error, status, timeout),
-          status,
-          model: activeModel,
-          attemptedModels,
-          timeoutMs: mergedOptions.timeoutMs ?? 3000,
-          switchedModels: attemptedModels.length > 1,
-          providerMessage,
+      if (nextModel) {
+        console.warn('[AI] Switching model after failure', {
+          fromModel: model,
+          toModel: nextModel,
+          reason: classifyFailureReason(lastError, lastStatus, lastTimeout),
         });
       }
     }
 
-    throw new QwenChatError('Qwen chat request failed after retries', {
-      reason: 'unknown',
-      status: null,
-      model: activeModel,
+    const providerMessage = lastError instanceof Error ? lastError.message : 'Unknown error';
+    const finalModel = attemptedModels[attemptedModels.length - 1] || orderedModels[0] || 'unknown';
+
+    throw new QwenChatError(providerMessage, {
+      reason: classifyFailureReason(lastError, lastStatus, lastTimeout),
+      status: lastStatus,
+      model: finalModel,
       attemptedModels,
-      timeoutMs: mergedOptions.timeoutMs ?? 3000,
+      timeoutMs: mergedOptions.timeoutMs ?? 3500,
       switchedModels: attemptedModels.length > 1,
-      providerMessage: 'Retry limit reached without a successful model response',
+      providerMessage,
     });
   }
 
@@ -396,7 +452,10 @@ export class QwenClient {
     messages: QwenMessage[],
     options?: ChatOptions
   ): Promise<{ content: string; reasoningDetails?: unknown }> {
-    const model = options?.model || this.model;
+    const model =
+      options?.model && options.model.endsWith(':free')
+        ? options.model
+        : this.candidateModels[0];
     const message = await this.createChatCompletion(model, messages, {
       ...options,
       reasoning: true,

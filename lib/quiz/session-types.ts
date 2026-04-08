@@ -44,14 +44,7 @@ export type QuizSessionSummary = {
 
 export type QuizReviewInsight = {
   summary: string;
-  weakAreas: string[];
-  confusionNotes: string[];
-  memoryTips: Array<{
-    countryCode: string;
-    tip: string;
-  }>;
-  patternsToWatch: string[];
-  whatToReviewNext: string[];
+  source: 'ai' | 'fallback';
   generatedAt: string;
 };
 

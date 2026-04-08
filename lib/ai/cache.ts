@@ -38,21 +38,7 @@ class AICache<T> {
   }
 }
 
-export const explanationCache = new AICache<string>(120);
-export const mnemonicCache = new AICache<string>(1440);
 export const weaknessCache = new AICache<string>(60);
-
-export function getExplanationCacheKey(
-  countryCode: string,
-  userAnswer: string,
-  questionType: string
-) {
-  return `explanation:${countryCode}:${userAnswer}:${questionType}`;
-}
-
-export function getMnemonicCacheKey(countryCode: string, questionType: string) {
-  return `mnemonic:${countryCode}:${questionType}`;
-}
 
 export function getWeaknessCacheKey(input: {
   weakRegions: Array<{ region: string; accuracy: number }>;

@@ -1,6 +1,21 @@
 import { NextResponse } from 'next/server';
-import { generateQuizReview } from '@/lib/ai/review-generator';
-import type { QuizReviewInput } from '@/lib/ai/review-generator';
+import { generateQuizReview } from '../../../../lib/ai/review-generator';
+import type { QuizReviewInput } from '../../../../lib/ai/review-generator';
+
+function isValidWrongAnswerItem(item: unknown): item is QuizReviewInput['wrongAnswers'][number] {
+  if (!item || typeof item !== 'object') {
+    return false;
+  }
+
+  const candidate = item as Partial<QuizReviewInput['wrongAnswers'][number]>;
+  return (
+    typeof candidate.countryCode === 'string' &&
+    typeof candidate.countryName === 'string' &&
+    (candidate.questionType === 'flag' || candidate.questionType === 'capital' || candidate.questionType === 'region') &&
+    typeof candidate.userAnswer === 'string' &&
+    typeof candidate.correctAnswer === 'string'
+  );
+}
 
 function isValidInput(input: unknown): input is QuizReviewInput {
   if (!input || typeof input !== 'object') {
@@ -14,7 +29,8 @@ function isValidInput(input: unknown): input is QuizReviewInput {
     typeof candidate.correctCount === 'number' &&
     typeof candidate.totalCount === 'number' &&
     typeof candidate.accuracy === 'number' &&
-    Array.isArray(candidate.wrongAnswers)
+    Array.isArray(candidate.wrongAnswers) &&
+    candidate.wrongAnswers.every(isValidWrongAnswerItem)
   );
 }
 
@@ -37,6 +53,7 @@ export async function POST(req: Request) {
 
     console.info('[API][QuizReview] Generate review completed', {
       sessionId: body.sessionId,
+      source: review.source,
       durationMs: Date.now() - startedAt,
     });
 

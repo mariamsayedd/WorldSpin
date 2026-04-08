@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import type { QuizState } from '@/app/types/quiz';
 import {
   advanceSession,
@@ -176,8 +176,7 @@ export function useQuizRunner({ allCountries, visitedCountries }: UseQuizRunnerP
       console.info('[AI][QuizReview] Review payload received', {
         sessionId: session.id,
         summaryLength: payload.review.summary?.trim().length ?? 0,
-        weakAreas: payload.review.weakAreas?.length ?? 0,
-        confusionNotes: payload.review.confusionNotes?.length ?? 0,
+        source: payload.review.source,
       });
       setSession({ ...session, review: payload.review });
     } catch (error) {
@@ -186,14 +185,6 @@ export function useQuizRunner({ allCountries, visitedCountries }: UseQuizRunnerP
       setIsGeneratingReview(false);
     }
   }, [isGeneratingReview, session, setSession]);
-
-  useEffect(() => {
-    if (state !== 'completed' || !session || session.review || isGeneratingReview) {
-      return;
-    }
-
-    void generateReview();
-  }, [generateReview, isGeneratingReview, session, state]);
 
   const retryQuiz = useCallback(() => {
     if (!mode) {
@@ -230,6 +221,7 @@ export function useQuizRunner({ allCountries, visitedCountries }: UseQuizRunnerP
     startQuiz: createSession,
     submitAnswer,
     nextQuestion,
+    generateReview,
     retryQuiz,
     exitQuiz,
   };

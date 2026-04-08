@@ -8,6 +8,7 @@ type QuizResultsProps = {
   review?: QuizReviewInsight | null;
   isReviewLoading?: boolean;
   reviewError?: string | null;
+  onGenerateReview: () => void;
   onRetake: () => void;
   onExit: () => void;
 };
@@ -47,6 +48,7 @@ export default function QuizResults({
   review,
   isReviewLoading,
   reviewError,
+  onGenerateReview,
   onRetake,
   onExit,
 }: QuizResultsProps) {
@@ -144,82 +146,33 @@ export default function QuizResults({
           </div>
         ) : null}
 
+        {!review && !isReviewLoading ? (
+          <button
+            onClick={onGenerateReview}
+            className="rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-4 py-2 text-sm font-semibold text-emerald-100 transition-colors hover:bg-emerald-500/25"
+          >
+            Generate AI Review
+          </button>
+        ) : null}
+
         {review ? (
-          <div className="space-y-4">
-            <section className="rounded-xl border border-white/10 bg-white/5 p-4">
-              <h3 className="mb-2 text-sm font-semibold text-white">Main takeaway</h3>
-              <p className="text-sm text-white/80">
-                {review.summary.trim() || 'No summary returned. Please retake this quiz review once.'}
-              </p>
-            </section>
-
-            <section className="rounded-xl border border-white/10 bg-white/5 p-4">
-              <h3 className="mb-2 text-sm font-semibold text-white">Weak areas</h3>
-              {review.weakAreas.length > 0 ? (
-                <ul className="space-y-2 text-sm text-white/80">
-                  {review.weakAreas.map((area) => (
-                    <li key={area}>• {area}</li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-sm text-white/60">No weak areas stood out.</p>
-              )}
-            </section>
-
-            <section className="rounded-xl border border-white/10 bg-white/5 p-4">
-              <h3 className="mb-2 text-sm font-semibold text-white">Countries you confused</h3>
-              {review.confusionNotes.length > 0 ? (
-                <ul className="space-y-2 text-sm text-white/80">
-                  {review.confusionNotes.map((note) => (
-                    <li key={note}>• {note}</li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-sm text-white/60">No major confusion patterns found.</p>
-              )}
-            </section>
-
-            <section className="rounded-xl border border-white/10 bg-white/5 p-4">
-              <h3 className="mb-2 text-sm font-semibold text-white">Memory tips</h3>
-              {review.memoryTips.length > 0 ? (
-                <ul className="space-y-2 text-sm text-white/80">
-                  {review.memoryTips.map((tip) => (
-                    <li key={tip.countryCode}>
-                      • {tip.tip}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-sm text-white/60">No extra memory tips needed this time.</p>
-              )}
-            </section>
-
-            <section className="rounded-xl border border-white/10 bg-white/5 p-4">
-              <h3 className="mb-2 text-sm font-semibold text-white">Patterns to watch</h3>
-              {review.patternsToWatch.length > 0 ? (
-                <ul className="space-y-2 text-sm text-white/80">
-                  {review.patternsToWatch.map((pattern) => (
-                    <li key={pattern}>• {pattern}</li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-sm text-white/60">No notable patterns yet.</p>
-              )}
-            </section>
-
-            <section className="rounded-xl border border-white/10 bg-white/5 p-4">
-              <h3 className="mb-2 text-sm font-semibold text-white">What to review next</h3>
-              {review.whatToReviewNext.length > 0 ? (
-                <ul className="space-y-2 text-sm text-white/80">
-                  {review.whatToReviewNext.map((item) => (
-                    <li key={item}>• {item}</li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-sm text-white/60">Keep reviewing mixed sets.</p>
-              )}
-            </section>
-          </div>
+          <section className="rounded-xl border border-white/10 bg-white/5 p-4">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-white">Main takeaway</h3>
+              <span
+                className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                  review.source === 'ai'
+                    ? 'bg-emerald-500/20 text-emerald-300'
+                    : 'bg-amber-500/20 text-amber-300'
+                }`}
+              >
+                {review.source === 'ai' ? 'AI summary' : 'Fallback summary'}
+              </span>
+            </div>
+            <p className="text-sm leading-relaxed text-white/85">
+              {review.summary.trim() || 'No summary returned. Please retake this quiz review once.'}
+            </p>
+          </section>
         ) : null}
       </div>
 

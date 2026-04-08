@@ -1,74 +1,8 @@
 import 'server-only';
 
-import { qwenClient } from './client';
-import { SYSTEM_PROMPT, createQuizReviewPrompt } from './prompts';
+import { QwenChatError, qwenClient } from '@/lib/ai/client';
+import { SYSTEM_PROMPT, createQuizReviewSummaryPrompt } from './prompts';
 import type { QuizReviewInsight } from '@/lib/quiz/session-types';
-
-const ReviewSchema = {
-  parse(payload: unknown): QuizReviewInsight {
-    if (!payload || typeof payload !== 'object') {
-      throw new Error('Invalid review payload');
-    }
-
-    const candidate = payload as Partial<QuizReviewInsight>;
-    if (
-      typeof candidate.summary !== 'string' ||
-      !Array.isArray(candidate.weakAreas) ||
-      !Array.isArray(candidate.confusionNotes) ||
-      !Array.isArray(candidate.memoryTips) ||
-      !Array.isArray(candidate.patternsToWatch) ||
-      !Array.isArray(candidate.whatToReviewNext)
-    ) {
-      throw new Error('Invalid review payload');
-    }
-
-    const summary = candidate.summary.trim();
-    if (!summary) {
-      throw new Error('Invalid review payload: empty summary');
-    }
-
-    const weakAreas = candidate.weakAreas
-      .filter((item): item is string => typeof item === 'string')
-      .map((item) => item.trim())
-      .filter((item) => item.length > 0);
-
-    const confusionNotes = candidate.confusionNotes
-      .filter((item): item is string => typeof item === 'string')
-      .map((item) => item.trim())
-      .filter((item) => item.length > 0);
-
-    const memoryTips = candidate.memoryTips
-        .filter(
-          (item): item is { countryCode: string; tip: string } =>
-            !!item &&
-            typeof item === 'object' &&
-            typeof (item as { countryCode?: unknown }).countryCode === 'string' &&
-            typeof (item as { tip?: unknown }).tip === 'string'
-        )
-        .map((item) => ({ countryCode: item.countryCode.trim(), tip: item.tip.trim() }))
-        .filter((item) => item.countryCode.length > 0 && item.tip.length > 0);
-
-    const patternsToWatch = candidate.patternsToWatch
-      .filter((item): item is string => typeof item === 'string')
-      .map((item) => item.trim())
-      .filter((item) => item.length > 0);
-
-    const whatToReviewNext = candidate.whatToReviewNext
-      .filter((item): item is string => typeof item === 'string')
-      .map((item) => item.trim())
-      .filter((item) => item.length > 0);
-
-    return {
-      summary,
-      weakAreas,
-      confusionNotes,
-      memoryTips,
-      patternsToWatch,
-      whatToReviewNext,
-      generatedAt: new Date().toISOString(),
-    };
-  },
-};
 
 export type QuizReviewInput = {
   sessionId: string;
@@ -85,156 +19,131 @@ export type QuizReviewInput = {
   }>;
 };
 
-function getFallbackReview(input: QuizReviewInput): QuizReviewInsight {
-  const weakAreas = Array.from(new Set(input.wrongAnswers.map((item) => item.questionType)));
-  const confusedCountries = input.wrongAnswers
-    .slice(0, 3)
-    .map((item) => `${item.countryName} (${item.countryCode})`);
-
-  return {
-    summary:
-      input.wrongAnswers.length > 0
-        ? `You struggled most with ${weakAreas.join(', ')} questions in this session.`
-        : 'Strong session overall. Keep reviewing to build speed and confidence.',
-    weakAreas,
-    confusionNotes: confusedCountries.length > 0 ? confusedCountries : ['No major confusion patterns detected.'],
-    memoryTips: input.wrongAnswers.slice(0, 3).map((item) => ({
-      countryCode: item.countryCode,
-      tip: `Review ${item.countryName} by linking the correct answer ${item.correctAnswer} to a distinct visual cue.`,
-    })),
-    patternsToWatch:
-      weakAreas.length > 0
-        ? weakAreas.map((type) => `Watch ${type} questions where nearby distractors look similar.`)
-        : ['Keep the pace steady and revisit a few questions tomorrow.'],
-    whatToReviewNext:
-      input.mode === 'challenge'
-        ? ['Revisit your weakest region set', 'Re-drill missed capitals', 'Repeat flag identification']
-        : ['Review the countries you missed', 'Practice one more mixed set', 'Revisit the hardest flag questions'],
-    generatedAt: new Date().toISOString(),
-  };
-}
-
-function buildReviewFromPlainText(raw: string, input: QuizReviewInput): QuizReviewInsight {
-  const base = getFallbackReview(input);
-  const cleaned = raw.replace(/\s+/g, ' ').trim();
-
-  if (!cleaned) {
-    return base;
+function buildMemoryHook(item: QuizReviewInput['wrongAnswers'][number]): string {
+  if (item.questionType === 'flag') {
+    return `Because you mixed this flag up, remember ${item.countryName} by locking in one visual anchor from the correct flag before choosing.`;
   }
 
-  return {
-    ...base,
-    summary: cleaned,
-    generatedAt: new Date().toISOString(),
-  };
-}
-
-async function repairQuizReviewJson(
-  raw: string,
-  input: QuizReviewInput
-): Promise<QuizReviewInsight | null> {
-  const repairPrompt = `Convert the following quiz review text into valid JSON.
-
-Review text:
-${raw}
-
-Session context:
-- Mode: ${input.mode}
-- Score: ${input.correctCount}/${input.totalCount}
-- Accuracy: ${input.accuracy}%
-
-Return valid JSON only in this exact shape:
-{
-  "summary": "string",
-  "weakAreas": ["string"],
-  "confusionNotes": ["string"],
-  "memoryTips": [
-    {
-      "countryCode": "string",
-      "tip": "string"
-    }
-  ],
-  "patternsToWatch": ["string"],
-  "whatToReviewNext": ["string"]
-}
-
-Rules:
-- no markdown
-- no preface
-- no explanation outside JSON`;
-
-  try {
-    const repaired = await qwenClient.complete(repairPrompt, SYSTEM_PROMPT, {
-      temperature: 0,
-      maxTokens: 260,
-      timeoutMs: 5000,
-      maxRetries: 0,
-    });
-
-    const repairedJsonMatch = repaired.match(/\{[\s\S]*\}/);
-    if (!repairedJsonMatch) {
-      return null;
-    }
-
-    return ReviewSchema.parse(JSON.parse(repairedJsonMatch[0]));
-  } catch {
-    return null;
+  if (item.questionType === 'capital') {
+    return `Because this capital was missed, remember ${item.correctAnswer} as the unique city tied only to ${item.countryName}.`;
   }
+
+  return `Because this region was confused, remember ${item.countryName} as a map anchor inside ${item.correctAnswer}.`;
+}
+
+function buildFallbackSummary(input: QuizReviewInput): string {
+  if (input.wrongAnswers.length === 0) {
+    return 'Because you had no wrong answers, remember this set by quickly rechecking one flag and one capital tomorrow to keep recall sharp.';
+  }
+
+  const focus = input.wrongAnswers.slice(0, 3);
+  const hooks = focus.map(buildMemoryHook);
+  const opener =
+    focus.length > 1
+      ? 'Because these mistakes repeated in similar-looking options, remember the correct choice by pausing for one strong memory cue before answering.'
+      : 'Because this miss came from a close distractor, remember the correct answer using one strong cue before selecting.';
+
+  return [opener, ...hooks].join(' ');
+}
+
+function sanitizeSummary(raw: string): string {
+  return raw
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/^[\s\-*>#]+/gm, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isUsableSummary(summary: string): boolean {
+  if (!summary) return false;
+  const sentenceCount = summary.split(/[.!?]+/).filter((part) => part.trim().length > 0).length;
+  const wordCount = summary.split(/\s+/).filter(Boolean).length;
+
+  if (sentenceCount < 2 || sentenceCount > 4) return false;
+  if (wordCount < 25) return false;
+  if (!/because/i.test(summary) || !/remember/i.test(summary)) return false;
+  if (/\{[\s\S]*\}|\[[\s\S]*\]/.test(summary)) return false;
+
+  return true;
 }
 
 export async function generateQuizReview(input: QuizReviewInput): Promise<QuizReviewInsight> {
+  const startedAt = Date.now();
+  const fallbackSummary = buildFallbackSummary(input);
+
   if (input.wrongAnswers.length === 0) {
-    console.info('[AI][QuizReview] No wrong answers, using local fallback review', {
-      sessionId: input.sessionId,
-    });
-    return getFallbackReview(input);
+    return {
+      summary: fallbackSummary,
+      source: 'fallback',
+      generatedAt: new Date().toISOString(),
+    };
   }
 
   try {
-    const prompt = createQuizReviewPrompt(input);
-    const raw = await qwenClient.complete(prompt, SYSTEM_PROMPT, {
-      temperature: 0.2,
-      maxTokens: 220,
-      timeoutMs: 6500,
+    const prompt = createQuizReviewSummaryPrompt(input);
+
+    const result = await qwenClient.completeWithDiagnostics(prompt, SYSTEM_PROMPT, {
+      temperature: 0.35,
+      maxTokens: 260,
+      timeoutMs: 120000,
       maxRetries: 0,
+      allowModelSwitching: true,
+      switchOnTimeoutOnly: true,
     });
 
-    const jsonMatch = raw.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) {
-      console.warn('[AI][QuizReview] AI response had no JSON payload, attempting JSON repair', {
-        sessionId: input.sessionId,
-        rawPreview: raw.slice(0, 200),
-      });
+    const cleaned = sanitizeSummary(result.content);
 
-      const repairedReview = await repairQuizReviewJson(raw, input);
-      if (repairedReview) {
-        console.info('[AI][QuizReview] JSON repair succeeded', {
-          sessionId: input.sessionId,
-        });
-        return repairedReview;
-      }
-
-      console.warn('[AI][QuizReview] JSON repair failed, using plain-text adapter', {
-        sessionId: input.sessionId,
-      });
-      return buildReviewFromPlainText(raw, input);
-    }
-
-    try {
-      return ReviewSchema.parse(JSON.parse(jsonMatch[0]));
-    } catch (parseError) {
-      console.warn('[AI][QuizReview] Invalid AI review payload, using fallback', {
-        sessionId: input.sessionId,
-        error: parseError instanceof Error ? parseError.message : 'Unknown parse error',
-        jsonPreview: jsonMatch[0].slice(0, 200),
-      });
-      return getFallbackReview(input);
-    }
-  } catch (error) {
-    console.warn('[AI][QuizReview] Provider call failed, using fallback', {
+    console.info('[AI][QuizReview] Raw summary response', {
       sessionId: input.sessionId,
-      error: error instanceof Error ? error.message : 'Unknown error',
+      modelUsed: result.diagnostics.usedModel,
+      attemptedModels: result.diagnostics.attemptedModels,
+      switchedModels: result.diagnostics.switchedModels,
+      rawOutput: result.content,
+      durationMs: Date.now() - startedAt,
     });
-    return getFallbackReview(input);
+
+    if (!isUsableSummary(cleaned)) {
+      console.warn('[AI][QuizReview] Summary failed quality checks, using fallback summary', {
+        sessionId: input.sessionId,
+        modelUsed: result.diagnostics.usedModel,
+      });
+
+      return {
+        summary: fallbackSummary,
+        source: 'fallback',
+        generatedAt: new Date().toISOString(),
+      };
+    }
+
+    return {
+      summary: cleaned,
+      source: 'ai',
+      generatedAt: new Date().toISOString(),
+    };
+  } catch (error) {
+    if (error instanceof QwenChatError) {
+      const qwenError = error as QwenChatError;
+      console.warn('[AI][QuizReview] Provider failed, using fallback summary', {
+        sessionId: input.sessionId,
+        reason: qwenError.diagnostics.reason,
+        providerStatus: qwenError.diagnostics.status,
+        attemptedModels: qwenError.diagnostics.attemptedModels,
+        switchedModels: qwenError.diagnostics.switchedModels,
+        message: qwenError.diagnostics.providerMessage,
+        durationMs: Date.now() - startedAt,
+      });
+    } else {
+      console.warn('[AI][QuizReview] Unknown failure, using fallback summary', {
+        sessionId: input.sessionId,
+        message: error instanceof Error ? error.message : 'Unknown error',
+        durationMs: Date.now() - startedAt,
+      });
+    }
+
+    return {
+      summary: fallbackSummary,
+      source: 'fallback',
+      generatedAt: new Date().toISOString(),
+    };
   }
 }

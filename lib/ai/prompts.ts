@@ -1,105 +1,14 @@
 import 'server-only';
 
-import type { CountryData } from '@/lib/data';
-import type { AIQuestionType } from './types';
-
-export const SYSTEM_PROMPT = `You are an expert geography tutor helping students learn countries, capitals, regions, and flags.
+export const SYSTEM_PROMPT = `You are an expert geography tutor helping students memorize country facts quickly.
 
 Rules:
 - Be concise.
-- Be educational.
-- Be encouraging.
-- Focus on memory and distinction.
+- Be specific.
+- Be practical.
+- Focus only on the learner's mistakes.
 - Avoid generic filler.
 `;
-
-export function createExplanationPrompt(params: {
-  country: CountryData;
-  userAnswer: string;
-  correctAnswer: string;
-  questionType: AIQuestionType;
-}) {
-  const { country, userAnswer, correctAnswer, questionType } = params;
-
-  if (questionType === 'flag') {
-    return `A student was shown the flag of ${country.name}.
-
-Correct answer: ${country.name}
-Student answer: ${userAnswer}
-
-Explain briefly why this mistake may have happened and give one memorable visual distinction to help the student remember the correct flag.
-
-Constraints:
-- 2 short sentences maximum
-- Specific and memorable
-- Return plain text only`;
-  }
-
-  if (questionType === 'capital') {
-    return `A student was asked: What is the capital of ${country.name}?
-
-Correct answer: ${correctAnswer}
-Student answer: ${userAnswer}
-
-Explain briefly why the correct answer matters and give one memorable tip to help remember it.
-
-Constraints:
-- 2 short sentences maximum
-- Specific and memorable
-- Return plain text only`;
-  }
-
-  return `A student was asked which region/continent ${country.name} belongs to.
-
-Correct answer: ${correctAnswer}
-Student answer: ${userAnswer}
-
-Explain briefly why the correct answer is ${correctAnswer} and give one geographic memory tip.
-
-Constraints:
-- 2 short sentences maximum
-- Specific and memorable
-- Return plain text only`;
-}
-
-export function createMnemonicPrompt(params: {
-  country: CountryData;
-  questionType: AIQuestionType;
-}) {
-  const { country, questionType } = params;
-
-  if (questionType === 'flag') {
-    return `Create one short mnemonic to remember the flag of ${country.name}.
-
-Country: ${country.name}
-Capital: ${country.capital}
-Region: ${country.region}
-
-Constraints:
-- 1 sentence only
-- vivid and memorable
-- no bullet points
-- plain text only`;
-  }
-
-  if (questionType === 'capital') {
-    return `Create one short mnemonic to remember that ${country.capital} is the capital of ${country.name}.
-
-Constraints:
-- 1 sentence only
-- vivid and memorable
-- no bullet points
-- plain text only`;
-  }
-
-  return `Create one short mnemonic to remember that ${country.name} belongs to ${country.region}.
-
-Constraints:
-- 1 sentence only
-- vivid and memorable
-- no bullet points
-- plain text only`;
-}
 
 export function createWeaknessAnalysisPrompt(params: {
   weakRegions: Array<{ region: string; accuracy: number }>;
@@ -138,7 +47,7 @@ Rules:
 - no markdown`;
 }
 
-export function createQuizReviewPrompt(params: {
+export function createQuizReviewSummaryPrompt(params: {
   sessionId: string;
   mode: 'quick' | 'challenge' | 'review';
   correctCount: number;
@@ -152,12 +61,11 @@ export function createQuizReviewPrompt(params: {
     correctAnswer: string;
   }>;
 }) {
-  return `You are reviewing a geography quiz session.
+  return `Write one end-of-quiz tutor summary for memorizing mistakes.
 
-Session ID: ${params.sessionId}
-Mode: ${params.mode}
-Score: ${params.correctCount}/${params.totalCount}
-Accuracy: ${params.accuracy}%
+Quiz info:
+- Score: ${params.correctCount}/${params.totalCount}
+- Accuracy: ${params.accuracy}%
 
 Wrong answers:
 ${params.wrongAnswers
@@ -167,26 +75,25 @@ ${params.wrongAnswers
   )
   .join('\n') || '- none'}
 
-Return valid JSON only in this exact shape:
-{
-  "summary": "string",
-  "weakAreas": ["string"],
-  "confusionNotes": ["string"],
-  "memoryTips": [
-    {
-      "countryCode": "string",
-      "tip": "string"
-    }
-  ],
-  "patternsToWatch": ["string"],
-  "whatToReviewNext": ["string"]
-}
+Requirements:
+- plain text only
+- 2 to 4 sentences
+- focus only on wrong answers
+- include at least 2 creative memory hooks
+- use wording like "Because ..., remember ..."
+- tie each memory hook directly to a specific mistake
+- prioritize the most important 2 to 3 mistakes
+- specific, practical, memorable
+- no markdown, no bullets, no JSON, no fluff
+- return only the final learner-facing summary
+- do not include reasoning, planning, steps, or internal thoughts
+- do not use phrases like "we need to" or "sentence 1"
 
-Rules:
-- concise
-- specific
-- useful for a learner
-- no markdown
-- no bullets outside JSON
-- no prefacing text`;
+Memory rules by question type:
+- Flag: mention visual features (colors, symbols, layout)
+- Capital: use sound/word association, uniqueness, or short story
+- Region: anchor by relative map location
+
+Session id: ${params.sessionId}
+Mode: ${params.mode}`;
 }

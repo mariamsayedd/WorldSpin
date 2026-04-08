@@ -187,6 +187,9 @@ export default function QuizMode({
           review={quiz.session.review}
           isReviewLoading={quiz.isGeneratingReview}
           reviewError={quiz.reviewError}
+        onGenerateReview={() => {
+          void quiz.generateReview();
+        }}
         onRetake={quiz.retryQuiz}
         onExit={() => {
           quiz.exitQuiz();

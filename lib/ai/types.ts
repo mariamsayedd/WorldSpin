@@ -1,5 +1,3 @@
-import type { CountryData } from '@/lib/data';
-
 export type AIQuestionType = 'flag' | 'capital' | 'region';
 
 export interface AIDiagnostics {
@@ -17,25 +15,6 @@ export interface AIDiagnostics {
     | 'unknown';
   providerStatus?: number | null;
   providerMessage?: string;
-}
-
-export interface AIExplanation {
-  country: CountryData;
-  userAnswer: string;
-  correctAnswer: string;
-  questionType: AIQuestionType;
-  explanation: string;
-  generatedAt: string;
-  diagnostics?: AIDiagnostics;
-}
-
-export interface AIMnemonic {
-  country: CountryData;
-  questionType: AIQuestionType;
-  mnemonic: string;
-  category: 'visual' | 'linguistic' | 'cultural' | 'geographic';
-  generatedAt: string;
-  diagnostics?: AIDiagnostics;
 }
 
 export interface ConfusionPattern {
@@ -56,18 +35,6 @@ export interface WeaknessInsights {
   recommendedFocus: string[];
   overallInsight: string;
   generatedAt: string;
-}
-
-export interface ExplanationRequest {
-  country: CountryData;
-  userAnswer: string;
-  correctAnswer: string;
-  questionType: AIQuestionType;
-}
-
-export interface MnemonicRequest {
-  country: CountryData;
-  questionType: AIQuestionType;
 }
 
 export interface WeaknessRequest {

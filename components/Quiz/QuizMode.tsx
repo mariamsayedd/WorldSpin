@@ -77,6 +77,8 @@ export default function QuizMode({
       return [];
     }
 
+    const normalize = (value: string) => value.trim().toLowerCase();
+
     return quiz.session.answers
       .map((answer) => {
         if (answer.isCorrect) {
@@ -88,9 +90,11 @@ export default function QuizMode({
           return null;
         }
 
-        const wrongCountry = allCountries.find(
-          (country) => country.name.toLowerCase() === answer.userAnswer.toLowerCase()
-        );
+        const wrongCountry =
+          question.questionType === 'capital'
+            ? allCountries.find((country) => normalize(country.capital) === normalize(answer.userAnswer))
+            : allCountries.find((country) => normalize(country.name) === normalize(answer.userAnswer));
+
         const correctCountry = allCountries.find((country) => country.code === question.countryCode);
 
         return {

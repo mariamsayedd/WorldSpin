@@ -213,7 +213,7 @@ export default function QuizResults({
                           <img
                             src={item.wrongFlagUrl}
                             alt={`${item.userAnswer} flag`}
-                            className="h-[84px] w-full rounded-md object-cover"
+                            className="h-[84px] w-full rounded-md bg-black/20 object-contain p-1"
                           />
                         ) : (
                           <p className="text-xs text-white/50">No flag available.</p>
@@ -225,7 +225,7 @@ export default function QuizResults({
                           <img
                             src={item.correctFlagUrl}
                             alt={`${item.countryName} flag`}
-                            className="h-[84px] w-full rounded-md object-cover"
+                            className="h-[84px] w-full rounded-md bg-black/20 object-contain p-1"
                           />
                         ) : (
                           <p className="text-xs text-white/50">No flag available.</p>

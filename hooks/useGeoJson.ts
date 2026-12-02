@@ -50,7 +50,11 @@ export function useGeoJson(url: string = '/data/countries.geojson'): UseGeoJsonR
         const data: GeoJsonData = await res.json();
 
         if (!cancelled) {
-          setFeatures(data.features);
+          // The geometry uses a legacy identifier for Kosovo. Keep the
+          // upstream metadata code used by quizzes and saved progress.
+          setFeatures(data.features.map((feature) =>
+            feature.id === 'CS-KM' ? { ...feature, id: 'UNK' } : feature
+          ));
         }
       } catch (err) {
         if (!cancelled) {

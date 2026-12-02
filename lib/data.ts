@@ -10,11 +10,9 @@ export type CountryData = {
   latlng: [number, number];
 };
 
-type RestCountry = {
-  cca3?: string;
-  name?: {
-    common?: string;
-  };
+type CountryRecord = {
+  cca3: string;
+  name: { common: string };
   capital?: string[];
   region?: string;
   subregion?: string;
@@ -27,20 +25,72 @@ type RestCountry = {
   latlng?: number[];
 };
 
-export async function fetchCountries(): Promise<CountryData[]> {
-  const res = await fetch(
-    'https://restcountries.com/v3.1/all?fields=cca3,name,capital,region,subregion,flags,population,area,latlng'
-  );
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
 
-  if (!res.ok) {
-    throw new Error('Failed to fetch countries');
+function isString(value: unknown): value is string {
+  return typeof value === 'string';
+}
+
+function isNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function isCountryRecord(value: unknown): value is CountryRecord {
+  if (!isObject(value)) return false;
+
+  const { cca3, name, capital, region, subregion, flags, population, area, latlng } = value;
+
+  return (
+    isString(cca3) && /^[A-Z]{3}$/.test(cca3) &&
+    isObject(name) && isString(name.common) && name.common.trim().length > 0 &&
+    (capital === undefined || (Array.isArray(capital) && capital.every(isString))) &&
+    (region === undefined || isString(region)) &&
+    (subregion === undefined || isString(subregion)) &&
+    (flags === undefined || (
+      isObject(flags) &&
+      (flags.svg === undefined || isString(flags.svg)) &&
+      (flags.png === undefined || isString(flags.png))
+    )) &&
+    (population === undefined || (isNumber(population) && population >= 0)) &&
+    (area === undefined || (isNumber(area) && area >= 0)) &&
+    (latlng === undefined || (Array.isArray(latlng) && latlng.every(isNumber)))
+  );
+}
+
+export async function fetchCountries(): Promise<CountryData[]> {
+  let response: Response;
+  try {
+    response = await fetch('/countries.json');
+  } catch (cause) {
+    throw new Error('Unable to fetch the local country data (/countries.json).', { cause });
   }
 
-  const data: RestCountry[] = await res.json();
+  if (response.status === 404) {
+    throw new Error('The local country data file (/countries.json) is missing.');
+  }
+  if (!response.ok) {
+    throw new Error(`Unable to load local country data (/countries.json, HTTP ${response.status}).`);
+  }
+
+  let data: unknown;
+  try {
+    data = await response.json();
+  } catch (cause) {
+    throw new Error('Invalid local country data (/countries.json): expected valid JSON.', { cause });
+  }
+
+  if (!Array.isArray(data) || data.length === 0 || !data.every(isCountryRecord)) {
+    throw new Error('Invalid local country data (/countries.json): expected a non-empty list of country records.');
+  }
+  if (new Set(data.map((country) => country.cca3)).size !== data.length) {
+    throw new Error('Invalid local country data (/countries.json): duplicate country codes.');
+  }
 
   return data.map((country) => ({
-    code: country.cca3 ?? '',
-    name: country.name?.common ?? 'Unknown',
+    code: country.cca3,
+    name: country.name.common,
     capital: country.capital?.[0] ?? 'N/A',
     region: country.region ?? 'N/A',
     subregion: country.subregion ?? 'N/A',
@@ -53,10 +103,3 @@ export async function fetchCountries(): Promise<CountryData[]> {
         : [0, 0],
   }));
 }
-
-/*
- A Promise in JavaScript is an object that represents a value that will be available later. So instead of returning the value immediately, the function returns a Promise of that value.
- can be pending, fulfilled, rejected. In this case, fetchCountries returns a Promise that will eventually resolve to an array of CountryData objects once the data is fetched and processed.
- The function is marked as async, which means it will return a Promise automatically. Inside the function, we use await to wait for the fetch call to complete and for the response to be converted to JSON. If any of these operations fail, the function will throw an error, which will cause the returned Promise to be rejected.
-
- */

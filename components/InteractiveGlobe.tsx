@@ -1,7 +1,8 @@
 'use client';
 
 import CountryCard from '@/components/CountryCard';
-import { CountryData, fetchCountries } from '@/lib/data';
+import { useCountries } from '@/hooks/useCountries';
+import { type GeoFeature, useGeoJson } from '@/hooks/useGeoJson';
 import dynamic from 'next/dynamic';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
@@ -9,53 +10,13 @@ const Globe = dynamic(() => import('react-globe.gl'), {
   ssr: false,
 });
 
-// The GeoJSON feature id field holds the ISO3 code (e.g. "AFG", "USA").
-// Only `name` lives in properties — ISO codes are NOT in properties for this dataset.
-type GeoFeature = {
-  id?: string; // ISO3 code — used for matching against CountryData.code
-  type: string;
-  properties: {
-    name?: string;
-  };
-  geometry: {
-    type: string;
-    coordinates: unknown; //safe version of any (TypeScript forces you to verify the type first, any turns off TS)
-  };
-};
-
-type GeoJsonData = {
-  type: string;
-  features: GeoFeature[]; //array of all country polygons
-};
-
 export default function InteractiveGlobe() {
   const globeRef = useRef<any>(null); //reference of globe component instance
-  const [countries, setCountries] = useState<GeoFeature[]>([]); //stores country polygons from GeoJSON file
+  const { features: countries } = useGeoJson();
   const [hoveredCountry, setHoveredCountry] = useState<string | null>(null);
   const [selectedCountryCode, setSelectedCountryCode] = useState<string | null>(null); //ISO3 code of selected country, used to look up full country data and highlight on globe
   const [globeSize, setGlobeSize] = useState(700); //change when window resizes for responsive globe
-  const [countryData, setCountryData] = useState<CountryData[]>([]);
-
-  // Load country polygons from local GeoJSON file.
-  useEffect(() => {
-    const loadGeoJson = async () => {
-      try {
-        const res = await fetch('/data/countries.geojson');
-        const data: GeoJsonData = await res.json();
-        setCountries(data.features);
-      } catch (error) {
-        console.error('Failed to load countries.geojson:', error);
-      }
-    };
-    loadGeoJson();
-  }, []);
-
-  // Fetch rich country metadata (name, capital, flag, region, etc.) from the REST Countries API.
-  useEffect(() => {
-    fetchCountries()
-      .then(setCountryData)
-      .catch((err) => console.error('Failed to fetch country data:', err));
-  }, []);
+  const { countries: countryData, error: countriesError } = useCountries();
 
   // Keep the globe canvas sized to 90% of viewport width / 80% of height, max 700px.
   useEffect(() => {
@@ -135,6 +96,12 @@ export default function InteractiveGlobe() {
         onGlobeClick={resumeRotation}
       />
 
+      {countriesError && (
+        <p role="alert" className="absolute bottom-0 text-red-400">
+          {countriesError.message}
+        </p>
+      )}
+
       {/* CountryCard appears when a country is selected and its data has loaded. */}
       {selectedCountryData && (
         <CountryCard
@@ -150,11 +117,11 @@ export default function InteractiveGlobe() {
 /*
 Flow:
 GeoJSON file → draw countries on globe
-REST Countries API → fetch country info
+Local country dataset → load country info
 User clicks a country → get ISO3 code
 ISO3 code → find matching country info
 Show CountryCard
-fetchCountries: helper function that calls REST Countries API and return clean country obects
+fetchCountries: loads and normalizes local country records
 
 React hooks
 	•	useState → store changing values

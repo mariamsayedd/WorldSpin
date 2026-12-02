@@ -124,5 +124,17 @@ Computer Science & Engineering @ GUC
 
 This project focuses on combining **software engineering principles** with **AI-driven learning systems**, emphasizing reliability, performance, and user-centric design.
 
+## Country data
+
+WorldSpin serves `public/countries.json` from its own origin. It contains 250
+country and territory records projected from the [REST Countries v3.1 source snapshot](https://github.com/restcountries/restcountries/blob/bfadee4f951682c29970e53677707bc558e80b74/src/main/resources/countriesV3.1.json)
+under the [Mozilla Public License 2.0](https://github.com/restcountries/restcountries/blob/bfadee4f951682c29970e53677707bc558e80b74/LICENSE).
+The snapshot retains the nine fields used by the app and the original `cca3`
+codes. Flag image URLs still point to FlagCDN and Wikimedia Commons.
+
+The globe maps the GeoJSON identifier `CS-KM` to Kosovo's country record
+`UNK`. Northern Cyprus and Somaliland have placeholder GeoJSON IDs and no
+matching record in the source snapshot.
+
 ## 📄 License
-MIT License
+MIT License for WorldSpin application code. The country dataset is covered by the MPL-2.0 as described above.
